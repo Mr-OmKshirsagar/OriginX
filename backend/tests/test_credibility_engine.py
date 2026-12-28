@@ -35,14 +35,14 @@ def test_generate_verification_result_true_with_multiple_trusted_sources() -> No
     result = generate_verification_result("sample claim", articles)
 
     assert result["verification_result"] == "true"
-    assert result["verdict"] == "Likely true"
+    assert result["verdict"] == "Supported by available evidence"
     assert result["credibility_score"] >= 80
     assert len(result["top_credible_articles"]) >= 3
     assert result["top_credible_articles"][0]["source"] == "Reuters"
     assert "score_breakdown" in result
 
 
-def test_generate_verification_result_false_with_no_trusted_sources() -> None:
+def test_generate_verification_result_uncertain_with_no_trusted_sources() -> None:
     articles = [
         {
             "source": "Unknown Blog",
@@ -66,9 +66,9 @@ def test_generate_verification_result_false_with_no_trusted_sources() -> None:
 
     result = generate_verification_result("sample claim", articles)
 
-    assert result["verification_result"] == "false"
-    assert result["verdict"] == "Likely false or unsupported"
-    assert result["credibility_score"] <= 35
+    assert result["verification_result"] == "uncertain"
+    assert result["verdict"] == "Insufficient evidence"
+    assert result["credibility_score"] is None
     assert result["top_credible_articles"] == []
 
 

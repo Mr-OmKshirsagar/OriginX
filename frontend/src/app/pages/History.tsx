@@ -10,7 +10,7 @@ import { getHistoryVerifications, type HistoryVerificationItem } from '../servic
 interface HistoryItem {
   id: string;
   claim: string;
-  credibilityScore: number;
+  credibilityScore: number | null;
   createdAt: string;
   sourcesFound: number;
   status: 'likelyTrue' | 'likelyFalse' | 'uncertain';
@@ -60,19 +60,11 @@ export function History() {
     };
   }, []);
 
-  const normalizeStatus = (item: HistoryVerificationItem, score: number): HistoryItem['status'] => {
-    const normalizedVerdict = (item.verdict || '').toLowerCase().trim();
-    if (normalizedVerdict.includes('false')) return 'likelyFalse';
-    if (normalizedVerdict.includes('true')) return 'likelyTrue';
-    if (normalizedVerdict.includes('uncertain')) return 'uncertain';
-
-    const normalizedResult = (item.verification_result || '').toLowerCase();
-    if (normalizedResult === 'true') return 'likelyTrue';
-    if (normalizedResult === 'false') return 'likelyFalse';
-
-    if (score >= 70) return 'likelyTrue';
-    if (score >= 40) return 'uncertain';
-    return 'likelyFalse';
+  const normalizeStatus = (item: HistoryVerificationItem, score: number | null): HistoryItem['status'] => {
+    const verdict = (item.verdict || '').toLowerCase().trim();
+    if (verdict === 'contradicted by available evidence') return 'likelyFalse';
+    if (verdict === 'supported by available evidence') return 'likelyTrue';
+    return 'uncertain';
   };
 
   const getStatusLabel = (status: HistoryItem['status']): string => {
@@ -98,9 +90,7 @@ export function History() {
     try {
       const response = await getHistoryVerifications({ limit: 500 });
       const mapped: HistoryItem[] = response.items.map((item) => {
-        const score = Number.isFinite(Number(item.credibility_score))
-          ? Math.round(Number(item.credibility_score))
-          : 50;
+        const score = typeof item.credibility_score === "number" && Number.isFinite(item.credibility_score) ? Math.round(item.credibility_score) : null;
 
         return {
           id: item.id,
@@ -131,7 +121,8 @@ export function History() {
     return () => window.clearInterval(intervalId);
   }, [refreshIntervalSeconds]);
 
-  const getScoreColor = (score: number) => {
+  const getScoreColor = (score: number | null) => {
+    if (score == null) return '#94A3B8';
     if (score >= 70) return '#22C55E';
     if (score >= 40) return '#FBBF24';
     return '#EF4444';
@@ -143,7 +134,7 @@ export function History() {
     return '#FBBF24';
   };
 
-  const getScoreStyles = (score: number) => {
+  const getScoreStyles = (score: number | null) => {
     const color = getScoreColor(score);
     return {
       text: color,
@@ -171,7 +162,7 @@ export function History() {
       return matchesSearch && matchesFilter;
     })
     .sort((a, b) => {
-      if (sortBy === 'score') return b.credibilityScore - a.credibilityScore;
+      if (sortBy === 'score') return (b.credibilityScore ?? -1) - (a.credibilityScore ?? -1);
       return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
     });
 
@@ -451,7 +442,7 @@ export function History() {
                                     textShadow: scoreStyle.shadow,
                                   }}
                                 >
-                                  {item.credibilityScore}%
+                                  {item.credibilityScore === null ? "Unavailable" : `${item.credibilityScore}%`}
                                 </span>
                               </div>
                             </td>

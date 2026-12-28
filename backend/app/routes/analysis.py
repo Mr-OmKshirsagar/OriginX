@@ -8,6 +8,7 @@ from app.services.image_ocr import extract_text_from_image_bytes
 from app.services.news_verification import fetch_trending_daily_news
 from app.services.anomaly_detection import detect_anomalies
 from app.services.bot_detection import detect_bots
+from app.services.claim_dna import build_claim_dna
 from app.services.propagation_analysis import analyze_propagation
 from app.services.reddit_propagation import analyze_reddit_propagation
 
@@ -23,8 +24,11 @@ def _raise_operation_failed() -> None:
 
 
 class PropagationEvent(BaseModel):
-    user_id: str = Field(min_length=1)
-    claim_text: str = Field(min_length=1)
+    user_id: str = Field(min_length=1, max_length=200)
+    claim_text: str = Field(min_length=1, max_length=10000)
+    event_id: str | None = None
+    parent_event_id: str | None = None
+    permalink: str | None = None
     timestamp: str | None = None
     narrative_key: str | None = None
     url: str | None = None
@@ -32,7 +36,7 @@ class PropagationEvent(BaseModel):
 
 
 class PropagationRequest(BaseModel):
-    events: list[PropagationEvent] = Field(min_length=1)
+    events: list[PropagationEvent] = Field(min_length=1, max_length=500)
 
 
 class DomainSecurityRequest(BaseModel):
@@ -41,10 +45,10 @@ class DomainSecurityRequest(BaseModel):
 
 
 class RedditPropagationRequest(BaseModel):
-    query: str = Field(min_length=1)
-    limit: int = 20
+    query: str = Field(min_length=1, max_length=500)
+    limit: int = Field(default=20, ge=1, le=30)
     include_comments: bool = True
-    comments_per_post: int = 20
+    comments_per_post: int = Field(default=20, ge=0, le=20)
     sort: str = "new"
     time_filter: str = "week"
 
@@ -65,6 +69,11 @@ def ocr_image(payload: ImageOcrRequest) -> dict[str, str]:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
         _raise_internal_server_error()
+
+
+@router.post("/claim-dna")
+def claim_dna(payload: PropagationRequest) -> dict[str, Any]:
+    return build_claim_dna([event.model_dump() for event in payload.events])
 
 
 @router.post("/propagation")

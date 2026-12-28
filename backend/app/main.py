@@ -13,7 +13,8 @@ from app.routes.test_db import router as test_db_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-	validate_required_settings()
+	if settings.SHARED_DEMO_HISTORY:
+		validate_required_settings()
 	yield
 
 

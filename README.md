@@ -9,6 +9,10 @@ It includes:
 - Trusted-source trending news aggregation.
 - Real-time dashboard and history views backed by Supabase records.
 
+## Readiness milestone
+
+See [National hackathon readiness](docs/NATIONAL_HACKATHON_READINESS.md) for the actual feature scope, test plan, privacy defaults and reproducible judge demo. Claim DNA Lab at `/claim-dna` runs independently of third-party providers. Verification is stateless by default; persistent shared history is opt-in for fictional demo data only. Do not use the old anonymous database policy or expose service-role credentials.
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -20,7 +24,7 @@ It includes:
 - Python 3.11+
 - Node.js 18+ (20 LTS recommended)
 - npm 9+
-- Supabase project (URL + anon key)
+- Optional: a dedicated Supabase synthetic-demo project (URL + backend-only service-role key)
 
 ## Quick Start
 
@@ -31,13 +35,14 @@ cd backend
 python -m venv .venv
 # Windows PowerShell
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-Create `backend/.env` from `backend/.env.example` and set required values:
+Create `backend/.env` from `backend/.env.example` and set optional demo persistence values only if needed:
 
 - `SUPABASE_URL`
-- `SUPABASE_KEY`
+- `SUPABASE_KEY` (service-role key, server only)
+- `ORIGINX_SHARED_DEMO_HISTORY=true` (only for synthetic data)
 
 Recommended for local frontend integration:
 

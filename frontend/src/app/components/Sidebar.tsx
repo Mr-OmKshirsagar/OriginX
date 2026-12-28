@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { useMemo, useState, useEffect } from 'react';
-import { LayoutDashboard, Search, History, Settings, Sparkles, Moon, Sun, Newspaper, Link2 } from 'lucide-react';
+import { LayoutDashboard, Search, History, Settings, Sparkles, Moon, Sun, Newspaper, Link2, Dna } from 'lucide-react';
 import { useDarkMode } from './DarkModeContext';
 import { useLanguage } from './LanguageContext';
 import { getMonthlyVerificationCount } from '../services/api';
@@ -51,6 +51,7 @@ export function Sidebar() {
     { id: 'nav-dashboard', icon: LayoutDashboard, label: t('navDashboard'), path: '/dashboard' },
     { id: 'nav-trending', icon: Newspaper, label: t('navTrending'), path: '/trending' },
     { id: 'nav-verify', icon: Search, label: t('navVerify'), path: '/verify' },
+    { id: 'nav-claim-dna', icon: Dna, label: 'Claim DNA Lab', path: '/claim-dna' },
     { id: 'nav-history', icon: History, label: t('navHistory'), path: '/history' },
     { id: 'nav-url-investigation', icon: Link2, label: t('navUrlInvestigation'), path: '/url-investigation' },
     { id: 'nav-settings', icon: Settings, label: t('navSettings'), path: '/settings' },

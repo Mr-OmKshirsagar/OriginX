@@ -86,7 +86,7 @@ def _check_verification_history_direct(claim_text: str) -> dict[str, Any] | None
         with conn.cursor() as cur:
             cur.execute(
                 """
-                select verification_result, verdict, credibility_score, summary, sources
+                select verification_result, verdict, credibility_score, summary, sources, created_at
                 from public.verification_history
                 where claim_text = %s
                 order by created_at desc
@@ -105,6 +105,7 @@ def _check_verification_history_direct(claim_text: str) -> dict[str, Any] | None
         "credibility_score": row[2],
         "summary": row[3],
         "sources": row[4],
+        "created_at": row[5].isoformat() if hasattr(row[5], "isoformat") else row[5],
     }
 
 
@@ -112,7 +113,7 @@ def _insert_verification_history_direct(
     claim_text: str,
     verification_result: str,
     verdict: str,
-    credibility_score: float,
+    credibility_score: float | None,
     summary: str,
     sources: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -207,7 +208,7 @@ def check_verification_history(claim_text: str) -> dict[str, Any] | None:
     response = _run_with_timeout(
         lambda: (
             supabase.table("verification_history")
-            .select("verification_result, verdict, credibility_score, summary, sources")
+            .select("verification_result, verdict, credibility_score, summary, sources, created_at")
             .eq("claim_text", claim_text)
             .order("created_at", desc=True)
             .limit(1)
@@ -226,7 +227,7 @@ def insert_verification_history(
     claim_text: str,
     verification_result: str,
     verdict: str,
-    credibility_score: float,
+    credibility_score: float | None,
     summary: str,
     sources: list[dict[str, Any]],
 ) -> dict[str, Any]:
@@ -313,19 +314,11 @@ def _format_change(current: int, previous: int) -> str:
 
 def _status_from_row(row: dict[str, Any], score: float) -> str:
     verdict = str(row.get("verdict") or "").strip()
-    if verdict:
-        return verdict
-
-    verification_result = str(row.get("verification_result") or "").strip().lower()
-    if verification_result == "true":
+    if verdict == "Supported by available evidence":
         return "Likely True"
-    if verification_result == "false":
+    if verdict == "Contradicted by available evidence":
         return "Likely False"
-    if score >= 70:
-        return "Likely True"
-    if score >= 40:
-        return "Uncertain"
-    return "Likely False"
+    return "Uncertain"
 
 
 def _extract_topic_counts(rows: list[dict[str, Any]], cutoff: datetime) -> tuple[dict[str, int], dict[str, int]]:
@@ -480,7 +473,7 @@ def _build_dashboard_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
                 {
                     "id": str(row.get("id") or f"row-{len(recent_verifications) + 1}"),
                     "claim": str(row.get("claim_text") or ""),
-                    "score": round(score),
+                    "score": round(score) if row.get("credibility_score") is not None and row.get("verdict") in {"Supported by available evidence", "Contradicted by available evidence", "Conflicting evidence", "Limited evidence"} else None,
                     "status": status,
                     "created_at": created_at.isoformat() if created_at else str(row.get("created_at") or ""),
                     "sources": sources_count,
@@ -604,7 +597,7 @@ def get_recent_verifications(limit: int = 200) -> list[dict[str, Any]]:
                 "claim_text": str(row.get("claim_text") or "") if isinstance(row, dict) else "",
                 "verification_result": str(row.get("verification_result") or "") if isinstance(row, dict) else "",
                 "verdict": str(row.get("verdict") or "") if isinstance(row, dict) else "",
-                "credibility_score": _to_float(row.get("credibility_score")) if isinstance(row, dict) else 50.0,
+                "credibility_score": _to_float(row.get("credibility_score")) if isinstance(row, dict) and row.get("credibility_score") is not None and row.get("verdict") in {"Supported by available evidence", "Contradicted by available evidence", "Conflicting evidence", "Limited evidence"} else None,
                 "sources_count": len(sources_value) if isinstance(sources_value, list) else 0,
                 "created_at": created.isoformat() if created else str(row.get("created_at") or "") if isinstance(row, dict) else "",
             }

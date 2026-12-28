@@ -27,7 +27,7 @@ export interface VerifyClaimResponse {
   claim?: string;
   verification_result: string;
   verdict: string;
-  credibility_score: number;
+  credibility_score: number | null;
   summary: string;
   articles_found: number;
   sources: VerificationSource[];
@@ -74,6 +74,7 @@ export interface RedditNode {
   label?: string;
   event_count?: number;
   is_patient_zero?: boolean;
+  is_earliest_observed?: boolean;
   is_top_amplifier?: boolean;
 }
 
@@ -100,8 +101,21 @@ export interface PropagationEvent {
   subreddit?: string | null;
 }
 
+export interface ClaimDna {
+  version: string;
+  method: string;
+  variants: Array<{id: string; text: string; occurrences: number}>;
+  candidate_links: Array<{source: string; target: string; similarity: number; shared_terms: string[]; added_terms: string[]; removed_terms: string[]; mutation_signals: string[]}>;
+  coverage: {variants_compared: number; total_variants: number; candidate_links_returned: number};
+  limitation: string;
+}
+
+export interface EarliestObservation { user_id?: string; timestamp?: string; permalink?: string; scope?: string; }
+
 export interface RedditAnalysis {
   patient_zero: string | null;
+  earliest_observed?: EarliestObservation | null;
+  claim_dna?: ClaimDna;
   spread_nodes: number;
   super_spreader: string | null;
   clusters: Array<{ cluster_id: string; event_count: number }>;
@@ -125,6 +139,8 @@ export interface RedditPropagationResponse {
   edges?: RedditEdge[];
   events_captured?: number;
   patient_zero?: string | null;
+  earliest_observed?: EarliestObservation | null;
+  claim_dna?: ClaimDna;
   top_amplifier?: string | null;
   timeline?: RedditTimelineEvent[];
   analysis: RedditAnalysis;
@@ -204,7 +220,7 @@ export interface DashboardChanges {
 export interface DashboardRecentVerification {
   id: string;
   claim: string;
-  score: number;
+  score: number | null;
   status: string;
   created_at: string;
   sources: number;
@@ -230,7 +246,7 @@ export interface HistoryVerificationItem {
   claim_text: string;
   verification_result: string;
   verdict: string;
-  credibility_score: number;
+  credibility_score: number | null;
   sources_count: number;
   created_at: string;
 }
@@ -306,6 +322,13 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   }
 
   return payload as T;
+}
+
+export function compareClaimDna(claims: string[]): Promise<ClaimDna> {
+  return requestJson<ClaimDna>("/analysis/claim-dna", {
+    method: "POST",
+    body: JSON.stringify({ events: claims.map((claim_text, index) => ({ user_id: "submitted", event_id: `input-${index + 1}`, claim_text })) }),
+  });
 }
 
 export function verifyClaim(text: string, language?: string): Promise<VerifyClaimResponse> {

@@ -19,10 +19,11 @@ def _headers() -> dict[str, str]:
     return {"User-Agent": user_agent}
 
 
-def _iso_from_utc(ts: float | int | None) -> str:
-    if ts is None:
-        return datetime.now(timezone.utc).isoformat()
-    return datetime.fromtimestamp(float(ts), tz=timezone.utc).isoformat()
+def _iso_from_utc(ts: float | int | None) -> str | None:
+    try:
+        return datetime.fromtimestamp(float(ts), tz=timezone.utc).isoformat() if ts is not None else None
+    except (ValueError, TypeError, OverflowError, OSError):
+        return None
 
 
 def _extract_first_url(text: str) -> str | None:
@@ -69,6 +70,7 @@ def search_reddit_posts(query: str, limit: int = 20, sort: str = "new", time_fil
         posts.append(
             {
                 "post_id": str(data.get("id", "")).strip(),
+                "event_id": f"t3_{data.get('id')}" if data.get("id") else None,
                 "user_id": str(data.get("author", "unknown")).strip() or "unknown",
                 "claim_text": f"{data.get('title', '')} {data.get('selftext', '')}".strip(),
                 "timestamp": _iso_from_utc(data.get("created_utc")),
@@ -113,6 +115,9 @@ def fetch_reddit_comments(post_id: str, claim_key: str, limit: int = 20) -> list
         events.append(
             {
                 "user_id": author,
+                "event_id": f"t1_{data.get('id')}" if data.get("id") else None,
+                "parent_event_id": data.get("parent_id"),
+                "permalink": f"https://www.reddit.com{data['permalink']}" if data.get("permalink") else None,
                 "claim_text": body,
                 "timestamp": _iso_from_utc(data.get("created_utc")),
                 "narrative_key": claim_key,
@@ -174,7 +179,10 @@ def analyze_reddit_propagation(
         "nodes": analysis.get("nodes", []),
         "edges": analysis.get("edges", []),
         "events_captured": analysis.get("events_captured", len(events)),
-        "patient_zero": analysis.get("patient_zero"),
+        "patient_zero": None,
+        "earliest_observed": analysis.get("earliest_observed"),
+        "claim_dna": analysis.get("claim_dna"),
+        "relationship_note": analysis.get("relationship_note"),
         "top_amplifier": analysis.get("top_amplifier"),
         "timeline": analysis.get("timeline", []),
         "analysis": analysis,

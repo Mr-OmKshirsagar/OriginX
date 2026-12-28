@@ -22,6 +22,8 @@ def _rules() -> tuple[RateLimitRule, ...]:
         RateLimitRule("POST", "/verify-claim/final", settings.RATE_LIMIT_VERIFY_PER_WINDOW, "verify-final"),
         RateLimitRule("GET", "/dashboard/summary", settings.RATE_LIMIT_DASHBOARD_PER_WINDOW, "dashboard-summary"),
         RateLimitRule("GET", "/history/verifications", settings.RATE_LIMIT_HISTORY_PER_WINDOW, "history-verifications"),
+        RateLimitRule("POST", "/analysis/claim-dna", settings.RATE_LIMIT_ANALYSIS_PER_WINDOW, "analysis-claim-dna"),
+        RateLimitRule("POST", "/analysis/ocr-image", settings.RATE_LIMIT_ANALYSIS_PER_WINDOW, "analysis-ocr"),
         RateLimitRule("POST", "/analysis/propagation", settings.RATE_LIMIT_ANALYSIS_PER_WINDOW, "analysis-propagation"),
         RateLimitRule("POST", "/analysis/anomaly-detection", settings.RATE_LIMIT_ANALYSIS_PER_WINDOW, "analysis-anomaly-detection"),
         RateLimitRule("POST", "/analysis/bot-detection", settings.RATE_LIMIT_ANALYSIS_PER_WINDOW, "analysis-bot-detection"),

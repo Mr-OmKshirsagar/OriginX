@@ -26,57 +26,12 @@ add column if not exists verdict text;
 alter table public.claims enable row level security;
 alter table public.verification_history enable row level security;
 
-do $$
-begin
-    if not exists (
-        select 1 from pg_policies
-        where schemaname = 'public'
-          and tablename = 'claims'
-          and policyname = 'Allow anon insert claims'
-    ) then
-        create policy "Allow anon insert claims"
-        on public.claims
-        for insert
-        to anon
-        with check (true);
-    end if;
+-- Run this migration before using the server-side service-role key.
+-- The anonymous and authenticated browser roles do not have direct table access.
+drop policy if exists "Allow anon insert claims" on public.claims;
+drop policy if exists "Allow anon select claims" on public.claims;
+drop policy if exists "Allow anon insert verification history" on public.verification_history;
+drop policy if exists "Allow anon select verification history" on public.verification_history;
+revoke all on table public.claims, public.verification_history from anon, authenticated;
 
-    if not exists (
-        select 1 from pg_policies
-        where schemaname = 'public'
-          and tablename = 'claims'
-          and policyname = 'Allow anon select claims'
-    ) then
-        create policy "Allow anon select claims"
-        on public.claims
-        for select
-        to anon
-        using (true);
-    end if;
-
-    if not exists (
-                select 1 from pg_policies
-                where schemaname = 'public'
-                    and tablename = 'verification_history'
-                    and policyname = 'Allow anon insert verification history'
-        ) then
-                create policy "Allow anon insert verification history"
-                on public.verification_history
-                for insert
-                to anon
-                with check (true);
-        end if;
-
-        if not exists (
-        select 1 from pg_policies
-        where schemaname = 'public'
-          and tablename = 'verification_history'
-          and policyname = 'Allow anon select verification history'
-    ) then
-        create policy "Allow anon select verification history"
-        on public.verification_history
-        for select
-        to anon
-        using (true);
-    end if;
-end $$;
+grant select, insert on table public.claims, public.verification_history to service_role;
