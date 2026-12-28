@@ -3,7 +3,6 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
-import psycopg
 
 from app.config import settings
 from app.services.news_verification import fetch_trending_daily_news
@@ -32,8 +31,16 @@ def _run_with_timeout(func: Any, timeout_seconds: int = 10) -> Any:
             raise TimeoutError("Supabase query timed out. Check network or Supabase status.") from exc
 
 
+def _connect_direct_db() -> Any:
+    # Native PostgreSQL libraries are optional for REST and local-only operation.
+    # Import here so driver load failures reach the existing REST fallback.
+    import psycopg
+
+    return psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8)
+
+
 def _insert_claim_direct(claim_text: str) -> dict[str, Any]:
-    with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+    with _connect_direct_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 "insert into public.claims (claim_text) values (%s) returning id, claim_text, created_at",
@@ -53,7 +60,7 @@ def _insert_claim_direct(claim_text: str) -> dict[str, Any]:
 
 
 def _get_claim_history_direct(claim_text: str) -> list[dict[str, Any]]:
-    with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+    with _connect_direct_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -82,7 +89,7 @@ def _get_claim_history_direct(claim_text: str) -> list[dict[str, Any]]:
 
 
 def _check_verification_history_direct(claim_text: str) -> dict[str, Any] | None:
-    with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+    with _connect_direct_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -117,7 +124,7 @@ def _insert_verification_history_direct(
     summary: str,
     sources: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+    with _connect_direct_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -515,7 +522,7 @@ def _build_dashboard_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _get_dashboard_rows_direct(limit: int) -> list[dict[str, Any]]:
-    with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+    with _connect_direct_db() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
@@ -615,7 +622,7 @@ def get_monthly_verification_count() -> dict[str, Any]:
     if settings.SUPABASE_USE_DIRECT_DB and settings.SUPABASE_DIRECT_DB_URL:
         try:
             def _query_direct() -> int:
-                with psycopg.connect(settings.SUPABASE_DIRECT_DB_URL, connect_timeout=8) as conn:
+                with _connect_direct_db() as conn:
                     with conn.cursor() as cur:
                         cur.execute(
                             "SELECT COUNT(*) FROM public.verification_history WHERE created_at >= %s",
