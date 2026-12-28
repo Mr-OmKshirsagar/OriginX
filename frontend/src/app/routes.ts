@@ -1,5 +1,6 @@
 import { createBrowserRouter } from "react-router";
 import { LandingPage } from "./pages/LandingPage";
+import { EvidenceGraphLab } from "./pages/EvidenceGraphLab";
 import { ClaimDnaLab } from "./pages/ClaimDnaLab";
 import { Dashboard } from "./pages/Dashboard";
 import { VerifyClaim } from "./pages/VerifyClaim";
@@ -22,6 +23,7 @@ export const router = createBrowserRouter([
         Component: Dashboard,
       },
       { path: "/claim-dna", Component: ClaimDnaLab },
+      { path: "/evidence-graph", Component: EvidenceGraphLab },
       {
         path: "/verify",
         Component: VerifyClaim,

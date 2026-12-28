@@ -27,6 +27,7 @@ import {
   Shield,
   Globe as GlobeIcon,
 } from 'lucide-react';
+import { lazy, Suspense } from "react";
 import { ClaimDnaPanel } from "../components/ClaimDnaPanel";
 import { Sidebar } from '../components/Sidebar';
 import { CredibilityGauge } from '../components/CredibilityGauge';
@@ -51,6 +52,7 @@ import {
   type RedditTimelineEvent,
   type VerifyClaimResponse
 } from '../services/api';
+const EvidenceGraphPanel = lazy(() => import("../components/EvidenceGraphPanel").then(m => ({default: m.EvidenceGraphPanel})));
 
 
 interface Article {
@@ -1295,6 +1297,7 @@ export function VerifyClaim() {
                 </motion.div>
               </div>
 
+              {verificationData?.evidence_graph && <Suspense fallback={<p className="text-sm text-slate-500">Loading evidence graph…</p>}><EvidenceGraphPanel graph={verificationData.evidence_graph} isDarkMode={isDarkMode} /></Suspense>}
               {/* Evidence Articles */}
               <div className={`rounded-2xl border p-8 shadow-sm transition-colors ${
                 isDarkMode

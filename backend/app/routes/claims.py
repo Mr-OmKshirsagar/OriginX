@@ -16,6 +16,7 @@ from app.services.claims_service import (
     insert_verification_history,
 )
 from app.services.credibility_engine import generate_verification_result
+from app.services.evidence_graph import build_evidence_graph
 from app.services.gemini_summary import generate_evidence_summary, localize_evidence_articles
 from app.services.news_verification import search_news_sources
 from app.services.reddit_propagation import analyze_reddit_propagation
@@ -33,6 +34,7 @@ def _raise_operation_failed() -> None:
 
 
 class VerifyClaimRequest(BaseModel):
+    include_evidence_graph: bool = False
     text: str = Field(min_length=1, max_length=5000)
     language: str | None = None
 
@@ -122,19 +124,26 @@ def verify_claim(payload: VerifyClaimRequest) -> dict:
                 found_response["articles_found"] = len(localized_sources)
                 found_response["sources"] = localized_sources
 
+            if payload.include_evidence_graph:
+                found_response["evidence_graph"] = build_evidence_graph(processed_text, previous_sources, provenance="cached_newsapi", retrieved_at=previous_result.get("created_at"))
+
             return found_response
 
         if settings.SHARED_DEMO_HISTORY:
             insert_claim(processed_text)
         try:
             news_lookup = search_news_sources(processed_text)
+            evidence_retrieved_at = datetime.now(timezone.utc).isoformat()
         except (ValueError, RuntimeError):
-            return {
+            unavailable = {
                 "status": "unavailable", "claim": processed_text,
                 "verification_result": "unavailable", "verdict": "Evidence search unavailable",
                 "credibility_score": None, "summary": "Evidence retrieval failed. No verdict can be issued.",
                 "articles_found": 0, "sources": [], "warning": "Evidence provider unavailable; retry later.",
             }
+            if payload.include_evidence_graph:
+                unavailable["evidence_graph"] = build_evidence_graph(processed_text, [], provenance="newsapi", provider_status="unavailable")
+            return unavailable
 
         verification_result = generate_verification_result(processed_text, news_lookup.get("articles", []))
         summary = generate_evidence_summary(
@@ -172,6 +181,9 @@ def verify_claim(payload: VerifyClaimRequest) -> dict:
         "articles_found": len(localized_sources),
         "sources": localized_sources,
     }
+
+    if payload.include_evidence_graph:
+        response_payload["evidence_graph"] = build_evidence_graph(processed_text, news_lookup.get("articles", []), provenance="newsapi", retrieved_at=evidence_retrieved_at)
 
     if "score_breakdown" in verification_result:
         response_payload["score_breakdown"] = verification_result["score_breakdown"]

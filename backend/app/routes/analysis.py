@@ -5,7 +5,9 @@ from pydantic import BaseModel, Field
 
 from app.services.domain_security import analyze_claim_urls, analyze_domain_risk
 from app.services.image_ocr import extract_text_from_image_bytes
-from app.services.news_verification import fetch_trending_daily_news
+from app.services.news_verification import fetch_trending_daily_news, search_news_sources
+from app.services.evidence_graph import build_evidence_graph, synthetic_evidence_graph
+from datetime import datetime, timezone
 from app.services.anomaly_detection import detect_anomalies
 from app.services.bot_detection import detect_bots
 from app.services.claim_dna import build_claim_dna
@@ -43,6 +45,12 @@ class PropagationRequest(BaseModel):
 class ClaimDnaRequest(BaseModel):
     events: list[PropagationEvent] = Field(min_length=1, max_length=100)
     mode: Literal["auto", "semantic", "lexical"] = "auto"
+
+
+class EvidenceGraphRequest(BaseModel):
+    mode: Literal["live", "synthetic"] = "live"
+    claim: str = Field(default="", max_length=5000)
+    variants: list[str] = Field(default_factory=list, max_length=12)
 
 
 class DomainSecurityRequest(BaseModel):
@@ -83,6 +91,25 @@ def claim_dna(payload: ClaimDnaRequest) -> dict[str, Any]:
         return build_claim_dna([event.model_dump() for event in payload.events], mode=payload.mode)
     except SemanticUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/evidence-graph")
+def evidence_graph(payload: EvidenceGraphRequest) -> dict[str, Any]:
+    if payload.mode == "synthetic":
+        if payload.claim.strip() or payload.variants:
+            raise HTTPException(status_code=422, detail="Synthetic mode uses the fixed fictional case only.")
+        return synthetic_evidence_graph()
+    claim = payload.claim.strip()
+    if not claim or any(not v.strip() or len(v) > 5000 for v in payload.variants):
+        raise HTTPException(status_code=422, detail="Provide a claim and up to 12 non-empty variants of at most 5000 characters.")
+    try:
+        lookup = search_news_sources(claim)
+    except (ValueError, RuntimeError, TimeoutError):
+        return build_evidence_graph(claim, [], provenance="newsapi", variants=payload.variants,
+                                    provider_status="unavailable")
+    return build_evidence_graph(claim, lookup.get("articles", []), provenance="newsapi",
+                                variants=payload.variants, retrieved_at=datetime.now(timezone.utc).isoformat(),
+                                provider_status="available")
 
 
 @router.post("/propagation")

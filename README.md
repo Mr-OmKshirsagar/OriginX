@@ -17,6 +17,10 @@ See [National hackathon readiness](docs/NATIONAL_HACKATHON_READINESS.md) for the
 
 The lab can compare related narrative candidates in English, Hindi and Marathi using a locally provisioned multilingual E5 model. Token-overlap mode remains available without model weights, credentials or external inference. See the [benchmark and setup guide](docs/CLAIM_DNA_SEMANTIC.md) for measured results, limitations and CPU model installation. Similarity does not establish truth or origin.
 
+## Evidence Intelligence Graph (Phase 2)
+
+The `/evidence-graph` workspace maps provider-returned article snippets, exact passage cues, source attribution, possible shared reporting, publication dates, and local Claim DNA variant links. A fictional demo is explicitly labeled and works without an API key. The graph is also available in Verify Claim. See [workflow, API and limitations](docs/EVIDENCE_INTELLIGENCE_GRAPH.md).
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -114,6 +118,7 @@ Frontend URL (default): `http://localhost:5173`
 - `GET /dashboard/summary`
 - `GET /history/verifications`
 - `POST /analysis/claim-dna` (auto, semantic or lexical mode)
+- `POST /analysis/evidence-graph` (live or explicitly synthetic)
 - `POST /analysis/domain-security`
 - `POST /analysis/reddit-propagation`
 - `GET /analysis/trending-news`

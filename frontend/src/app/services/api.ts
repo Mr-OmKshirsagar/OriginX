@@ -32,7 +32,35 @@ export interface VerifyClaimResponse {
   articles_found: number;
   sources: VerificationSource[];
   score_breakdown?: ScoreBreakdown;
+  evidence_graph?: EvidenceGraph;
   warning?: string;
+}
+
+export type EvidenceSignal = "support_cue" | "challenge_cue" | "mixed_cues" | "related" | "unmatched";
+export interface EvidencePassage {
+  field: "title" | "description"; text: string; lexical_recall: number; shared_terms: string[];
+  support_cues: string[]; challenge_cues: string[]; mutation_signals: string[]; eligible: boolean;
+}
+export interface EvidenceNode {
+  id: string; kind: "claim" | "variant" | "article" | "source" | "group"; label: string;
+  text?: string; title?: string; description?: string; url?: string | null; domain?: string | null;
+  text_truncated?: boolean; publisher?: string; reported_publisher?: string; source_id?: string; duplicate_observations?: number;
+  published_at?: string | null; date_precision?: "date" | "timestamp" | null; date_raw?: string | null;
+  signal?: EvidenceSignal; passages?: EvidencePassage[]; passages_total?: number; relevance?: number; group_id?: string;
+}
+export interface EvidenceEdge {
+  source: string; target: string; kind: EvidenceSignal | "reported_publisher" | "possible_dependence" | "narrative_candidate";
+  semantic_similarity?: number | null; lexical_similarity?: number; mutation_signals?: string[]; candidate_basis?: string;
+}
+export interface EvidenceGraph {
+  version: string; claim_id: string; provenance: "newsapi" | "cached_newsapi" | "synthetic";
+  provider_status: "available" | "unavailable" | "synthetic"; retrieved_at: string | null; generated_at: string;
+  nodes: EvidenceNode[]; edges: EvidenceEdge[];
+  groups: Array<{id: string; article_ids: string[]; status: "possible_shared_provenance" | "independence_not_verified"; links: Array<{a: string; b: string; reasons: string[]}>}>;
+  timeline: string[]; claim_dna: ClaimDna | null;
+  review: {state: "provider_unavailable" | "conflicting_cues" | "one_sided_cues" | "no_directional_cues"; groups_with_support_cues: number; groups_with_challenge_cues: number; groups_with_both: number};
+  coverage: {input_records: number; records_examined: number; unique_articles: number; duplicate_observations: number; reported_publishers: number; possible_dependence_groups: number; dated_articles: number; citable_articles: number; signals: Record<EvidenceSignal, number>};
+  limitations: string[];
 }
 
 export interface DomainSecurityResult {
@@ -335,10 +363,16 @@ export function compareClaimDna(claims: string[], mode: ClaimDnaMode = "auto"): 
   });
 }
 
+export function investigateEvidence(input: {mode: "live" | "synthetic"; claim?: string; variants?: string[]}): Promise<EvidenceGraph> {
+  return requestJson<EvidenceGraph>("/analysis/evidence-graph", {
+    method: "POST", body: JSON.stringify(input),
+  });
+}
+
 export function verifyClaim(text: string, language?: string): Promise<VerifyClaimResponse> {
   return requestJson<VerifyClaimResponse>("/verify-claim", {
     method: "POST",
-    body: JSON.stringify({ text, language }),
+    body: JSON.stringify({ text, language, include_evidence_graph: true }),
   });
 }
 

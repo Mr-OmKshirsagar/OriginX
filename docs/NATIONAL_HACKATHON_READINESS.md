@@ -38,9 +38,17 @@ For optional demo persistence in a separate synthetic-data database, apply `back
 - Reproducible 36-pair fictional benchmark (12 calibration, 24 held out). Semantic candidate retrieval at the preconfigured 0.85 threshold finds 12/12 related evaluation pairs, with five unrelated false positives; it is not factual equivalence.
 - [Installation, measured benchmark, and limitations](CLAIM_DNA_SEMANTIC.md).
 
+### Milestone 3: evidence intelligence graph (Phase 2 implemented)
+
+- Interactive graph and timeline at `/evidence-graph`, also integrated into Verify Claim using original provider snippets without re-querying.
+- Passage-local support/challenge word cues with explicit limitations, conflicting cues, citation links and unknown date states.
+- Deduplicated observations and possible shared-reporting groups, including near-identical cross-publisher snippet grouping; counts are not independent corroboration.
+- Explicit synthetic demo and JSON export. NewsAPI failure returns no invented articles.
+- [Feature scope and reproducible demo](EVIDENCE_INTELLIGENCE_GRAPH.md).
+
 ### Next milestones (not implemented)
-1. Evidence sentence-level entailment: distinguish topic similarity from contradiction, expand to independently labeled realistic EN/HI/MR cases, measure precision/recall and source independence.
-2. Evidence knowledge graph with dated citations and source independence analysis.
+1. Evidence sentence-level semantic entailment: distinguish topic similarity from contradiction, expand to independently labeled realistic EN/HI/MR cases, measure precision/recall and source independence.
+2. Documented evidence provenance beyond provider snippets and conservative grouping, including authorized full-text retrieval.
 3. Persistent monitored narratives and campaign-risk baselines across authorized sources; no unverified attribution to people.
 4. User authentication, per-user case ownership, access controls, retention/deletion and provider cost controls.
 5. Multimedia provenance, isolation of active URL analysis, and end-to-end performance/security testing.
