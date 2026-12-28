@@ -46,3 +46,8 @@ coverage/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Locally provisioned Claim DNA model weights
+backend/models/
+
+backend/benchmarks/local_result.json

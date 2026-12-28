@@ -31,8 +31,15 @@ Open http://localhost:5173/claim-dna and select **Load synthetic demo**, then **
 
 For optional demo persistence in a separate synthetic-data database, apply `backend/sql/init_supabase.sql`, set the backend-only `SUPABASE_KEY` to the service-role key, configure the URL and set `ORIGINX_SHARED_DEMO_HISTORY=true`. Never use real users' claims in this configuration. Do not expose keys in the frontend, and do not apply the schema to an existing production DB without backup and review.
 
+### Milestone 2: semantic Claim DNA (Phase 1 implemented)
+
+- Optional pinned local multilingual E5 embeddings, CPU inference, explicit fallback or strict semantic mode, separate lexical overlap and semantic cosine scores.
+- Cross-script candidate filtering and English/Hindi/Marathi fictional demo, with numerical digit normalization and heuristic negation signals.
+- Reproducible 36-pair fictional benchmark (12 calibration, 24 held out). Semantic candidate retrieval at the preconfigured 0.85 threshold finds 12/12 related evaluation pairs, with five unrelated false positives; it is not factual equivalence.
+- [Installation, measured benchmark, and limitations](CLAIM_DNA_SEMANTIC.md).
+
 ### Next milestones (not implemented)
-1. Multilingual embeddings and evidence sentence-level entailment: build an EN/HI/MR labeled benchmark, distinguish topic similarity from contradiction and validate precision/recall. Claim DNA v1 is lexical, not cross-language semantic equivalence.
+1. Evidence sentence-level entailment: distinguish topic similarity from contradiction, expand to independently labeled realistic EN/HI/MR cases, measure precision/recall and source independence.
 2. Evidence knowledge graph with dated citations and source independence analysis.
 3. Persistent monitored narratives and campaign-risk baselines across authorized sources; no unverified attribution to people.
 4. User authentication, per-user case ownership, access controls, retention/deletion and provider cost controls.

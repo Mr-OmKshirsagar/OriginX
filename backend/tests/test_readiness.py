@@ -103,7 +103,8 @@ def test_claim_dna_unicode_stable_and_mutation():
     assert compare_claims("मेट्रो उद्या बंद आहे", "मेट्रो उद्या बंद नाही")["similarity"] > 0
 
 
-def test_dna_deduplicates_and_route():
+def test_dna_deduplicates_and_route(monkeypatch):
+    monkeypatch.delenv("CLAIM_DNA_MODEL_DIR", raising=False)
     events = [{"user_id": "sample", "claim_text": text} for text in ["Metro closes for 2 hours", "Metro closes for 2 hours", "Metro closes for 24 hours"]]
     result = build_claim_dna(events)
     assert len(result["variants"]) == 2

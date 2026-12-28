@@ -13,6 +13,10 @@ It includes:
 
 See [National hackathon readiness](docs/NATIONAL_HACKATHON_READINESS.md) for the actual feature scope, test plan, privacy defaults and reproducible judge demo. Claim DNA Lab at `/claim-dna` runs independently of third-party providers. Verification is stateless by default; persistent shared history is opt-in for fictional demo data only. Do not use the old anonymous database policy or expose service-role credentials.
 
+## Multilingual Claim DNA (Phase 1)
+
+The lab can compare related narrative candidates in English, Hindi and Marathi using a locally provisioned multilingual E5 model. Token-overlap mode remains available without model weights, credentials or external inference. See the [benchmark and setup guide](docs/CLAIM_DNA_SEMANTIC.md) for measured results, limitations and CPU model installation. Similarity does not establish truth or origin.
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -109,6 +113,7 @@ Frontend URL (default): `http://localhost:5173`
 - `POST /verify-claim/final`
 - `GET /dashboard/summary`
 - `GET /history/verifications`
+- `POST /analysis/claim-dna` (auto, semantic or lexical mode)
 - `POST /analysis/domain-security`
 - `POST /analysis/reddit-propagation`
 - `GET /analysis/trending-news`

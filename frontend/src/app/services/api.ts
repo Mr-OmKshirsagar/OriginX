@@ -101,12 +101,16 @@ export interface PropagationEvent {
   subreddit?: string | null;
 }
 
+export type ClaimDnaMode = "auto" | "semantic" | "lexical";
+
 export interface ClaimDna {
   version: string;
   method: string;
-  variants: Array<{id: string; text: string; occurrences: number}>;
-  candidate_links: Array<{source: string; target: string; similarity: number; shared_terms: string[]; added_terms: string[]; removed_terms: string[]; mutation_signals: string[]}>;
-  coverage: {variants_compared: number; total_variants: number; candidate_links_returned: number};
+  requested_mode: ClaimDnaMode;
+  semantic: {status: "ready" | "not_requested" | "not_configured" | "unavailable" | "partial"; model: string; revision: string | null; threshold: number; truncated_variant_ids: string[]; warning: string | null};
+  variants: Array<{id: string; text: string; occurrences: number; script_profile: string}>;
+  candidate_links: Array<{source: string; target: string; similarity: number; semantic_similarity: number | null; lexical_similarity: number; candidate_basis: "semantic" | "lexical" | "semantic_and_lexical"; cross_script: boolean; semantic_input_truncated: boolean; shared_terms: string[]; added_terms: string[]; removed_terms: string[]; mutation_signals: string[]}>;
+  coverage: {variants_compared: number; total_variants: number; candidate_links_returned: number; candidate_links_total: number; pairs_evaluated: number; semantic_pairs_evaluated: number; cross_script_candidate_links: number};
   limitation: string;
 }
 
@@ -324,10 +328,10 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   return payload as T;
 }
 
-export function compareClaimDna(claims: string[]): Promise<ClaimDna> {
+export function compareClaimDna(claims: string[], mode: ClaimDnaMode = "auto"): Promise<ClaimDna> {
   return requestJson<ClaimDna>("/analysis/claim-dna", {
     method: "POST",
-    body: JSON.stringify({ events: claims.map((claim_text, index) => ({ user_id: "submitted", event_id: `input-${index + 1}`, claim_text })) }),
+    body: JSON.stringify({ mode, events: claims.map((claim_text, index) => ({ user_id: "submitted", event_id: `input-${index + 1}`, claim_text })) }),
   });
 }
 

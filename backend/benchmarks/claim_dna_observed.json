@@ -1,0 +1,460 @@
+{
+  "model": "intfloat/multilingual-e5-small",
+  "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3",
+  "synthetic": true,
+  "calibration_pairs": 12,
+  "evaluation_pairs": 24,
+  "calibration_selected_threshold": 0.92,
+  "configured_semantic_threshold": 0.85,
+  "lexical_threshold": 0.35,
+  "cold_inference_seconds": 8.816,
+  "unique_texts": 71,
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "calibration": {
+    "lexical": {
+      "tp": 3,
+      "fp": 1,
+      "fn": 3,
+      "tn": 5,
+      "precision": 0.75,
+      "recall": 0.5,
+      "f1": 0.6
+    },
+    "semantic": {
+      "tp": 4,
+      "fp": 0,
+      "fn": 2,
+      "tn": 6,
+      "precision": 1.0,
+      "recall": 0.6667,
+      "f1": 0.8
+    },
+    "hybrid": {
+      "tp": 4,
+      "fp": 1,
+      "fn": 2,
+      "tn": 5,
+      "precision": 0.8,
+      "recall": 0.6667,
+      "f1": 0.7273
+    },
+    "cross_language": {
+      "lexical": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 3,
+        "tn": 3,
+        "precision": 0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "semantic": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 2,
+        "tn": 3,
+        "precision": 1.0,
+        "recall": 0.3333,
+        "f1": 0.5
+      }
+    }
+  },
+  "evaluation": {
+    "lexical": {
+      "tp": 4,
+      "fp": 3,
+      "fn": 8,
+      "tn": 9,
+      "precision": 0.5714,
+      "recall": 0.3333,
+      "f1": 0.4211
+    },
+    "semantic": {
+      "tp": 8,
+      "fp": 4,
+      "fn": 4,
+      "tn": 8,
+      "precision": 0.6667,
+      "recall": 0.6667,
+      "f1": 0.6667
+    },
+    "hybrid": {
+      "tp": 8,
+      "fp": 4,
+      "fn": 4,
+      "tn": 8,
+      "precision": 0.6667,
+      "recall": 0.6667,
+      "f1": 0.6667
+    },
+    "cross_language": {
+      "lexical": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 7,
+        "tn": 7,
+        "precision": 0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "semantic": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 4,
+        "tn": 6,
+        "precision": 0.75,
+        "recall": 0.4286,
+        "f1": 0.5455
+      }
+    }
+  },
+  "configured_threshold_evaluation": {
+    "lexical": {
+      "tp": 4,
+      "fp": 3,
+      "fn": 8,
+      "tn": 9,
+      "precision": 0.5714,
+      "recall": 0.3333,
+      "f1": 0.4211
+    },
+    "semantic": {
+      "tp": 12,
+      "fp": 5,
+      "fn": 0,
+      "tn": 7,
+      "precision": 0.7059,
+      "recall": 1.0,
+      "f1": 0.8276
+    },
+    "hybrid": {
+      "tp": 12,
+      "fp": 5,
+      "fn": 0,
+      "tn": 7,
+      "precision": 0.7059,
+      "recall": 1.0,
+      "f1": 0.8276
+    },
+    "cross_language": {
+      "lexical": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 7,
+        "tn": 7,
+        "precision": 0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "semantic": {
+        "tp": 7,
+        "fp": 2,
+        "fn": 0,
+        "tn": 5,
+        "precision": 0.7778,
+        "recall": 1.0,
+        "f1": 0.875
+      }
+    }
+  },
+  "pairs": {
+    "calibration": [
+      {
+        "languages": "en-hi",
+        "related": true,
+        "a": "A city library closes on Monday.",
+        "b": "शहर का पुस्तकालय सोमवार को बंद रहेगा।",
+        "lexical": 0.0,
+        "semantic": 0.8883
+      },
+      {
+        "languages": "en-mr",
+        "related": true,
+        "a": "The east railway station will reopen on Friday.",
+        "b": "पूर्व रेल्वे स्थानक शुक्रवारी पुन्हा सुरू होईल.",
+        "lexical": 0.0,
+        "semantic": 0.8761
+      },
+      {
+        "languages": "hi-mr",
+        "related": true,
+        "a": "नगर में कल पानी की आपूर्ति बंद रहेगी।",
+        "b": "शहरात उद्या पाणीपुरवठा बंद राहील.",
+        "lexical": 0.0833,
+        "semantic": 0.9746
+      },
+      {
+        "languages": "en-en",
+        "related": true,
+        "a": "The park closes for 2 days.",
+        "b": "The park closes for 5 days.",
+        "lexical": 0.7143,
+        "semantic": 0.9541
+      },
+      {
+        "languages": "hi-hi",
+        "related": true,
+        "a": "स्कूल बुधवार को बंद रहेगा।",
+        "b": "स्कूल बुधवार को बंद नहीं रहेगा।",
+        "lexical": 0.8333,
+        "semantic": 0.9715
+      },
+      {
+        "languages": "mr-mr",
+        "related": true,
+        "a": "नवीन पूल जूनमध्ये खुला होणार आहे.",
+        "b": "नवीन पूल जुलैमध्ये खुला होणार आहे.",
+        "lexical": 0.7143,
+        "semantic": 0.9781
+      },
+      {
+        "languages": "en-hi",
+        "related": false,
+        "a": "The north bus terminal will move next week.",
+        "b": "उत्तर बस अड्डे पर आज नया टिकट काउंटर खुला।",
+        "lexical": 0.0,
+        "semantic": 0.8241
+      },
+      {
+        "languages": "en-mr",
+        "related": false,
+        "a": "The museum will reopen after renovation.",
+        "b": "संग्रहालयात नवीन चित्रांचे प्रदर्शन भरले आहे.",
+        "lexical": 0.0,
+        "semantic": 0.7976
+      },
+      {
+        "languages": "hi-mr",
+        "related": false,
+        "a": "गांव में बिजली की कटौती होगी।",
+        "b": "गावात उद्या लोकनृत्य स्पर्धा होणार आहे.",
+        "lexical": 0.0,
+        "semantic": 0.8615
+      },
+      {
+        "languages": "en-en",
+        "related": false,
+        "a": "The post office closes due to repairs.",
+        "b": "The post office hires three new staff.",
+        "lexical": 0.2727,
+        "semantic": 0.8848
+      },
+      {
+        "languages": "en-en",
+        "related": false,
+        "a": "The city council approves a new sports ground.",
+        "b": "The city council approves a new waste plant.",
+        "lexical": 0.6,
+        "semantic": 0.9106
+      },
+      {
+        "languages": "mr-mr",
+        "related": false,
+        "a": "शहरात मोफत बस सेवा सुरू झाली.",
+        "b": "शहरात नवीन दवाखाना सुरू झाला.",
+        "lexical": 0.2222,
+        "semantic": 0.8844
+      }
+    ],
+    "evaluation": [
+      {
+        "languages": "en-hi",
+        "related": true,
+        "a": "Metro service stops for 2 hours tomorrow for maintenance.",
+        "b": "रखरखाव के लिए कल मेट्रो सेवा 2 घंटे बंद रहेगी।",
+        "lexical": 0.0588,
+        "semantic": 0.9148
+      },
+      {
+        "languages": "en-mr",
+        "related": true,
+        "a": "Metro service stops for 2 hours tomorrow for maintenance.",
+        "b": "देखभालीसाठी उद्या मेट्रो सेवा २ तास बंद राहील.",
+        "lexical": 0.0,
+        "semantic": 0.9127
+      },
+      {
+        "languages": "hi-mr",
+        "related": true,
+        "a": "नदी के पास सड़क शुक्रवार को बंद रहेगी।",
+        "b": "नदीजवळील रस्ता शुक्रवारी बंद राहील.",
+        "lexical": 0.0833,
+        "semantic": 0.9835
+      },
+      {
+        "languages": "en-hi",
+        "related": true,
+        "a": "The student scholarship deadline is extended until May 15.",
+        "b": "छात्रवृत्ति आवेदन की अंतिम तारीख 15 मई तक बढ़ाई गई है।",
+        "lexical": 0.0526,
+        "semantic": 0.9014
+      },
+      {
+        "languages": "en-mr",
+        "related": true,
+        "a": "The public swimming pool will be closed on Tuesday.",
+        "b": "सार्वजनिक जलतरण तलाव मंगळवारी बंद राहील.",
+        "lexical": 0.0,
+        "semantic": 0.8774
+      },
+      {
+        "languages": "en-hi",
+        "related": true,
+        "a": "A new community clinic opens in the village next week.",
+        "b": "गांव में अगले सप्ताह नया सामुदायिक स्वास्थ्य केंद्र खुलेगा।",
+        "lexical": 0.0,
+        "semantic": 0.9231
+      },
+      {
+        "languages": "en-en",
+        "related": true,
+        "a": "The airport will cancel 6 flights because of fog.",
+        "b": "Fog forces the airport to cancel 12 flights.",
+        "lexical": 0.4167,
+        "semantic": 0.9654
+      },
+      {
+        "languages": "en-en",
+        "related": true,
+        "a": "The exhibition is cancelled due to heavy rain.",
+        "b": "The exhibition is not cancelled despite heavy rain.",
+        "lexical": 0.6,
+        "semantic": 0.9682
+      },
+      {
+        "languages": "hi-hi",
+        "related": true,
+        "a": "आज बस का किराया 20 रुपये है।",
+        "b": "आज बस का किराया 30 रुपये है।",
+        "lexical": 0.75,
+        "semantic": 0.958
+      },
+      {
+        "languages": "mr-mr",
+        "related": true,
+        "a": "उद्या बाजार बंद राहील.",
+        "b": "उद्या बाजार बंद राहणार नाही.",
+        "lexical": 0.5,
+        "semantic": 0.9731
+      },
+      {
+        "languages": "hi-mr",
+        "related": true,
+        "a": "नगर में पुस्तक मेला शनिवार से शुरू होगा।",
+        "b": "शहरात पुस्तक प्रदर्शन शनिवारपासून सुरू होईल.",
+        "lexical": 0.0769,
+        "semantic": 0.9706
+      },
+      {
+        "languages": "en-en",
+        "related": true,
+        "a": "Power will be restored by noon in the west district.",
+        "b": "Electricity returns to the western district at midday.",
+        "lexical": 0.125,
+        "semantic": 0.9525
+      },
+      {
+        "languages": "en-hi",
+        "related": false,
+        "a": "The hospital opens a new dialysis unit.",
+        "b": "अस्पताल में पार्किंग का शुल्क बढ़ाया गया।",
+        "lexical": 0.0,
+        "semantic": 0.7925
+      },
+      {
+        "languages": "en-mr",
+        "related": false,
+        "a": "A bus route will be discontinued tomorrow.",
+        "b": "उद्या बस स्थानकात नवीन तिकीट खिडकी उघडेल.",
+        "lexical": 0.0,
+        "semantic": 0.8256
+      },
+      {
+        "languages": "hi-mr",
+        "related": false,
+        "a": "वार्षिक खेल प्रतियोगिता रविवार को होगी।",
+        "b": "वार्षिक विज्ञान प्रदर्शन रविवारी होणार आहे.",
+        "lexical": 0.0909,
+        "semantic": 0.942
+      },
+      {
+        "languages": "en-en",
+        "related": false,
+        "a": "The south station closes for repairs on Tuesday.",
+        "b": "A south station food stall closes for repairs on Tuesday.",
+        "lexical": 0.6364,
+        "semantic": 0.9233
+      },
+      {
+        "languages": "hi-hi",
+        "related": false,
+        "a": "नगर निगम ने नए नाले को मंजूरी दी है।",
+        "b": "नगर निगम ने नई सड़क को मंजूरी दी है।",
+        "lexical": 0.6364,
+        "semantic": 0.9625
+      },
+      {
+        "languages": "mr-mr",
+        "related": false,
+        "a": "गावात उद्या पाणीपुरवठा बंद राहील.",
+        "b": "गावात उद्या वीजपुरवठा बंद राहील.",
+        "lexical": 0.6667,
+        "semantic": 0.977
+      },
+      {
+        "languages": "en-hi",
+        "related": false,
+        "a": "Library memberships will be free for students.",
+        "b": "छात्रों के लिए बस यात्रा मुफ्त होगी।",
+        "lexical": 0.0,
+        "semantic": 0.8493
+      },
+      {
+        "languages": "en-mr",
+        "related": false,
+        "a": "The city adds a new cycling lane downtown.",
+        "b": "शहरातील रुग्णालयात नवीन अतिदक्षता विभाग सुरू झाला.",
+        "lexical": 0.0,
+        "semantic": 0.791
+      },
+      {
+        "languages": "en-en",
+        "related": false,
+        "a": "A forest trail reopens on Saturday.",
+        "b": "The city zoo extends its opening hours.",
+        "lexical": 0.0,
+        "semantic": 0.8305
+      },
+      {
+        "languages": "hi-mr",
+        "related": false,
+        "a": "जिले में नया डाकघर खुला।",
+        "b": "जिल्ह्यात नवीन अग्निशमन केंद्र सुरू झाले.",
+        "lexical": 0.0,
+        "semantic": 0.8996
+      },
+      {
+        "languages": "en-en",
+        "related": false,
+        "a": "The water treatment plant gets a new pump.",
+        "b": "The theatre announces a summer play.",
+        "lexical": 0.1667,
+        "semantic": 0.7859
+      },
+      {
+        "languages": "en-hi",
+        "related": false,
+        "a": "A bridge over the river is closed for inspection.",
+        "b": "नदी के किनारे कल सफाई अभियान चलेगा।",
+        "lexical": 0.0,
+        "semantic": 0.7957
+      }
+    ]
+  },
+  "limitation": "Small fictional, manually labeled sample; not a general accuracy or factual verification estimate.",
+  "dependencies": {
+    "torch": "2.16.0",
+    "transformers": "5.27.1",
+    "huggingface-hub": "2.8.0"
+  }
+}

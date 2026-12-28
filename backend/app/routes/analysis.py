@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -9,6 +9,7 @@ from app.services.news_verification import fetch_trending_daily_news
 from app.services.anomaly_detection import detect_anomalies
 from app.services.bot_detection import detect_bots
 from app.services.claim_dna import build_claim_dna
+from app.services.semantic_embeddings import SemanticUnavailable
 from app.services.propagation_analysis import analyze_propagation
 from app.services.reddit_propagation import analyze_reddit_propagation
 
@@ -37,6 +38,11 @@ class PropagationEvent(BaseModel):
 
 class PropagationRequest(BaseModel):
     events: list[PropagationEvent] = Field(min_length=1, max_length=500)
+
+
+class ClaimDnaRequest(BaseModel):
+    events: list[PropagationEvent] = Field(min_length=1, max_length=100)
+    mode: Literal["auto", "semantic", "lexical"] = "auto"
 
 
 class DomainSecurityRequest(BaseModel):
@@ -72,8 +78,11 @@ def ocr_image(payload: ImageOcrRequest) -> dict[str, str]:
 
 
 @router.post("/claim-dna")
-def claim_dna(payload: PropagationRequest) -> dict[str, Any]:
-    return build_claim_dna([event.model_dump() for event in payload.events])
+def claim_dna(payload: ClaimDnaRequest) -> dict[str, Any]:
+    try:
+        return build_claim_dna([event.model_dump() for event in payload.events], mode=payload.mode)
+    except SemanticUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/propagation")
