@@ -76,76 +76,60 @@ def select_top_credible_articles(articles: list[dict[str, Any]], limit: int = 3)
         for article in enriched_articles
         if _is_trusted_source(str(article.get("source", "")))
         and _is_high_similarity(article)
-        and article.get("stance_label") != "contradicts"
+        and article.get("stance_label") in {"supports", "contradicts", "related"}
     ]
     credible_articles.sort(key=lambda article: int(article.get("article_quality_score", 0)), reverse=True)
     return credible_articles[:limit]
 
 
 def generate_verification_result(claim_text: str, articles: list[dict[str, Any]]) -> dict[str, Any]:
-    if not articles:
-        return {
-            "claim": claim_text,
-            "verification_result": "false",
-            "verdict": "Likely false or unsupported",
-            "credibility_score": 20,
-            "top_credible_articles": [],
-            "score_breakdown": {
-                "mean_article_quality": 0,
-                "trusted_ratio": 0.0,
-                "support_ratio": 0.0,
-                "contradiction_ratio": 0.0,
-            },
-        }
+    """Report observed evidence, not a probability that a claim is true.
 
-    enriched_articles = [_enriched_article(article) for article in articles]
-    top_credible_articles = select_top_credible_articles(articles)
+    Snippet-level stance signals are heuristic. Only relevant, directional evidence
+    from distinct trusted publishers can support a definitive directional verdict.
+    """
+    enriched = [_enriched_article(article) for article in articles]
+    ranked = sorted(enriched, key=lambda a: a["article_quality_score"], reverse=True)
+    directional = {}
+    for article in ranked:
+        if (not _is_high_similarity(article)
+                or not _is_trusted_source(str(article.get("source", "")))
+                or article["stance_label"] not in {"supports", "contradicts"}
+                or article["stance_confidence"] < 0.7):
+            continue
+        publisher = str(article["source"]).strip().casefold()
+        # Count a publisher once per stance; syndication is not independent evidence.
+        directional.setdefault((publisher, article["stance_label"]), article)
+    supporting = [a for (_, stance), a in directional.items() if stance == "supports"]
+    contradicting = [a for (_, stance), a in directional.items() if stance == "contradicts"]
+    total = len(supporting) + len(contradicting)
+    support_weight = sum(a["stance_confidence"] for a in supporting)
+    contradiction_weight = sum(a["stance_confidence"] for a in contradicting)
+    score = round(100 * support_weight / (support_weight + contradiction_weight)) if total else None
 
-    considered_articles = sorted(
-        enriched_articles,
-        key=lambda article: int(article.get("article_quality_score", 0)),
-        reverse=True,
-    )[: settings.CREDIBILITY_TOP_ARTICLES_CONSIDERED]
-
-    quality_scores = [int(article.get("article_quality_score", 0)) for article in considered_articles]
-    mean_article_quality = sum(quality_scores) / len(quality_scores)
-
-    trusted_count = sum(1 for article in considered_articles if _is_trusted_source(str(article.get("source", ""))))
-    support_count = sum(1 for article in considered_articles if article.get("stance_label") == "supports")
-    contradiction_count = sum(1 for article in considered_articles if article.get("stance_label") == "contradicts")
-
-    trusted_ratio = trusted_count / len(considered_articles)
-    support_ratio = support_count / len(considered_articles)
-    contradiction_ratio = contradiction_count / len(considered_articles)
-
-    score = (
-        (settings.CREDIBILITY_WEIGHT_MEAN_QUALITY * mean_article_quality)
-        + (settings.CREDIBILITY_WEIGHT_TRUST_RATIO * (trusted_ratio * 100))
-        + (settings.CREDIBILITY_WEIGHT_SUPPORT_RATIO * (support_ratio * 100))
-        - (settings.CREDIBILITY_CONTRADICTION_PENALTY * contradiction_ratio)
-    )
-    credibility_score = max(0, min(int(round(score)), 100))
-
-    if credibility_score >= settings.CREDIBILITY_TRUE_THRESHOLD:
-        verification_result = "true"
-        verdict = "Likely true"
-    elif credibility_score >= settings.CREDIBILITY_UNVERIFIED_THRESHOLD:
-        verification_result = "false"
-        verdict = "Likely false or unverified"
+    if supporting and contradicting:
+        result, verdict = "uncertain", "Conflicting evidence"
+    elif len(supporting) >= 2:
+        result, verdict = "true", "Supported by available evidence"
+    elif len(contradicting) >= 2:
+        result, verdict = "false", "Contradicted by available evidence"
+    elif total:
+        result, verdict = "uncertain", "Limited evidence"
     else:
-        verification_result = "false"
-        verdict = "Likely false or unsupported"
+        result, verdict = "uncertain", "Insufficient evidence"
 
     return {
         "claim": claim_text,
-        "verification_result": verification_result,
+        "verification_result": result,
         "verdict": verdict,
-        "credibility_score": credibility_score,
-        "top_credible_articles": top_credible_articles,
+        "credibility_score": score,
+        "top_credible_articles": select_top_credible_articles(articles),
         "score_breakdown": {
-            "mean_article_quality": round(mean_article_quality, 2),
-            "trusted_ratio": round(trusted_ratio, 2),
-            "support_ratio": round(support_ratio, 2),
-            "contradiction_ratio": round(contradiction_ratio, 2),
+            "mean_article_quality": round(sum(a["article_quality_score"] for a in ranked) / len(ranked), 2) if ranked else 0,
+            "trusted_ratio": round(sum(_is_trusted_source(str(a.get("source", ""))) for a in ranked) / len(ranked), 2) if ranked else 0,
+            "support_ratio": round(len(supporting) / total, 2) if total else 0,
+            "contradiction_ratio": round(len(contradicting) / total, 2) if total else 0,
+            "supporting_publishers": len(supporting),
+            "contradicting_publishers": len(contradicting),
         },
     }

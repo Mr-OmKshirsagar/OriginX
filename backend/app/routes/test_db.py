@@ -1,3 +1,5 @@
+from secrets import compare_digest
+
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel, Field
 
@@ -15,9 +17,9 @@ class ClaimRequest(BaseModel):
 def _ensure_test_db_access(token: str | None) -> None:
     configured_token = settings.TEST_DB_API_TOKEN.strip()
     if not configured_token:
-        return
+        raise HTTPException(status_code=404, detail="Diagnostic endpoints disabled")
 
-    if token != configured_token:
+    if not token or not compare_digest(token, configured_token):
         raise HTTPException(status_code=403, detail="Forbidden")
 
 

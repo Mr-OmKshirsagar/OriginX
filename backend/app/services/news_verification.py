@@ -591,6 +591,7 @@ def search_news_sources(claim_text: str) -> dict[str, Any]:
                 "title": title,
                 "description": description,
                 "url": article.get("url") or "",
+                "published_at": article.get("publishedAt"),
                 **similarity_details,
             }
         )

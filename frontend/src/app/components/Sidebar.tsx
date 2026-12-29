@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router';
 import { useMemo, useState, useEffect } from 'react';
-import { LayoutDashboard, Search, History, Settings, Sparkles, Moon, Sun, Newspaper, Link2 } from 'lucide-react';
+import { LayoutDashboard, Search, History, Settings, Sparkles, Moon, Sun, Newspaper, Link2, Dna, Network, Activity, BellRing } from 'lucide-react';
 import { useDarkMode } from './DarkModeContext';
 import { useLanguage } from './LanguageContext';
 import { getMonthlyVerificationCount } from '../services/api';
@@ -51,6 +51,10 @@ export function Sidebar() {
     { id: 'nav-dashboard', icon: LayoutDashboard, label: t('navDashboard'), path: '/dashboard' },
     { id: 'nav-trending', icon: Newspaper, label: t('navTrending'), path: '/trending' },
     { id: 'nav-verify', icon: Search, label: t('navVerify'), path: '/verify' },
+    { id: 'nav-claim-dna', icon: Dna, label: 'Claim DNA Lab', path: '/claim-dna' },
+    { id: 'nav-evidence-graph', icon: Network, label: 'Evidence Intelligence', path: '/evidence-graph' },
+    { id: 'nav-narrative-evolution', icon: Activity, label: 'Narrative Evolution', path: '/narrative-evolution' },
+    { id: 'nav-risk-alerts', icon: BellRing, label: 'Risk Alerts', path: '/risk-alerts' },
     { id: 'nav-history', icon: History, label: t('navHistory'), path: '/history' },
     { id: 'nav-url-investigation', icon: Link2, label: t('navUrlInvestigation'), path: '/url-investigation' },
     { id: 'nav-settings', icon: Settings, label: t('navSettings'), path: '/settings' },
@@ -70,7 +74,7 @@ export function Sidebar() {
         <p className={`text-xs mt-1 transition-colors ${isDarkMode ? 'text-[#9CA3AF]' : 'text-[#94A3B8]'}`}>{t('appTagline')}</p>
       </div>
       
-      <nav className="flex-1 p-4">
+      <nav className="flex-1 p-4 min-h-0 overflow-y-auto">
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = location.pathname === item.path;

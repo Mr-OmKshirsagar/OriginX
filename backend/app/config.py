@@ -1,7 +1,9 @@
+from pathlib import Path
 from dotenv import load_dotenv
 import os
 
-load_dotenv()
+_BACKEND_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=_BACKEND_ENV_FILE)
 
 
 class Settings:
@@ -17,6 +19,7 @@ class Settings:
     VIRUSTOTAL_API_KEY: str = os.getenv("VIRUSTOTAL_API_KEY", "")
     OPENPHISH_FEED_URL: str = os.getenv("OPENPHISH_FEED_URL", "")
     REDDIT_USER_AGENT: str = os.getenv("REDDIT_USER_AGENT", "")
+    SHARED_DEMO_HISTORY: bool = os.getenv("ORIGINX_SHARED_DEMO_HISTORY", "false").lower() == "true"
     TEST_DB_API_TOKEN: str = os.getenv("TEST_DB_API_TOKEN", "")
     RATE_LIMIT_ENABLED: bool = os.getenv("RATE_LIMIT_ENABLED", "true").lower() == "true"
     RATE_LIMIT_WINDOW_SECONDS: int = int(os.getenv("RATE_LIMIT_WINDOW_SECONDS", "60"))

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 from statistics import median
 from typing import Any
@@ -10,13 +10,14 @@ from urllib.parse import urlparse
 
 def _parse_timestamp(value: Any) -> datetime:
     if isinstance(value, datetime):
-        return value
+        return value.astimezone(timezone.utc) if value.tzinfo else datetime.min.replace(tzinfo=timezone.utc)
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc) if parsed.tzinfo else datetime.min.replace(tzinfo=timezone.utc)
         except ValueError:
             pass
-    return datetime.min
+    return datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _normalize_text(value: Any) -> str:
@@ -60,7 +61,7 @@ def detect_anomalies(events: list[dict[str, Any]]) -> dict[str, Any]:
     bucket_accounts: defaultdict[str, set[str]] = defaultdict(set)
     for event in sorted_events:
         ts = _parse_timestamp(event.get("timestamp"))
-        if ts == datetime.min:
+        if ts == datetime.min.replace(tzinfo=timezone.utc):
             continue
         bucket_key = ts.strftime("%Y-%m-%dT%H:%M")
         user_id = str(event.get("user_id", "")).strip()
@@ -99,14 +100,14 @@ def detect_anomalies(events: list[dict[str, Any]]) -> dict[str, Any]:
 
         for start_index, event in enumerate(grouped_events):
             start_time = _parse_timestamp(event.get("timestamp"))
-            if start_time == datetime.min:
+            if start_time == datetime.min.replace(tzinfo=timezone.utc):
                 continue
 
             accounts: set[str] = set()
             window_events = 0
             for candidate in grouped_events[start_index:]:
                 candidate_time = _parse_timestamp(candidate.get("timestamp"))
-                if candidate_time == datetime.min:
+                if candidate_time == datetime.min.replace(tzinfo=timezone.utc):
                     continue
                 if (candidate_time - start_time).total_seconds() > 120:
                     break
@@ -155,7 +156,7 @@ def detect_anomalies(events: list[dict[str, Any]]) -> dict[str, Any]:
                     "severity": "high" if score >= 80 else "medium",
                     "score": score,
                     "accounts": sorted(unique_accounts),
-                    "explanation": "Repeated sharing of the same suspicious domain.",
+                    "explanation": "Repeated sharing of the same external domain; domain risk is not established.",
                     "domain": top_domain,
                     "narrative_key": None,
                 }

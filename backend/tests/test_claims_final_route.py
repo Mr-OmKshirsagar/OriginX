@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from tests.conftest import create_test_client
 
 
@@ -10,6 +12,8 @@ def test_verify_claim_final_history_hit(monkeypatch) -> None:
         lambda _claim_text: [
             {
                 "verification_result": "false",
+                "verdict": "Contradicted by available evidence",
+                "created_at": datetime.now(timezone.utc).isoformat(),
                 "credibility_score": 18,
                 "summary": "Authorities confirmed that the water supply is safe.",
                 "sources": [
@@ -36,6 +40,7 @@ def test_verify_claim_final_history_hit(monkeypatch) -> None:
     assert response.json() == {
         "claim": "city water supply poisoned",
         "verification_result": "false",
+        "verdict": "Contradicted by available evidence",
         "credibility_score": 18,
         "summary": "Authorities confirmed that the water supply is safe.",
         "sources": ["Reuters", "BBC"],
@@ -124,6 +129,8 @@ def test_verify_claim_final_with_propagation(monkeypatch) -> None:
         lambda _claim_text: [
             {
                 "verification_result": "false",
+                "verdict": "Contradicted by available evidence",
+                "created_at": datetime.now(timezone.utc).isoformat(),
                 "credibility_score": 18,
                 "summary": "Authorities confirmed that the water supply is safe.",
                 "sources": [{"source": "Reuters"}],

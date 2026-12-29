@@ -232,9 +232,9 @@ export function UrlInvestigation() {
     if (domainRisk === 'high') derivedThreats.push(t('urlInvThreatBackendHighRisk'));
     if (domainRisk === 'medium') derivedThreats.push(t('urlInvThreatBackendMixedSignals'));
 
-    const severityScore = domainRisk === 'high' ? 86 : domainRisk === 'medium' ? 58 : domainRisk === 'low' ? 12 : derivedThreats.length ? 46 : 18;
-    const severityLabel = severityScore >= 75 ? t('urlInvSeverityCritical') : severityScore >= 45 ? t('urlInvSeverityElevated') : t('urlInvSeveritySafe');
-    const severityAccent = severityScore >= 75 ? UI_COLORS.alert : severityScore >= 45 ? UI_COLORS.primary : UI_COLORS.secondary;
+    const severityScore = domainRisk === 'high' ? 86 : domainRisk === 'medium' ? 58 : domainRisk === 'low' ? 12 : 0;
+    const severityLabel = domainRisk === 'high' ? 'High risk signal' : domainRisk === 'medium' ? 'Elevated risk signal' : domainRisk === 'low' ? 'Low reported risk' : 'Unknown — not verified safe';
+    const severityAccent = domainRisk === 'unknown' ? '#F59E0B' : severityScore >= 75 ? UI_COLORS.alert : severityScore >= 45 ? UI_COLORS.primary : UI_COLORS.secondary;
 
     const domainAge = formatDomainAge(metadata?.domain_age_days, t);
     const domainAgeNote = metadata?.domain_created_at
@@ -269,7 +269,7 @@ export function UrlInvestigation() {
         : t('urlInvIspUnknown');
 
     const sectionCategories = {
-      severity: categoryFromSeverityScore(severityScore),
+      severity: domainRisk === 'unknown' ? 'medium' : categoryFromSeverityScore(severityScore),
       domainAge: categoryFromDomainAge(metadata?.domain_age_days),
       ssl: sslCategory,
       location: categoryFromLocation(Boolean(metadata?.location || metadata?.country)),
@@ -283,7 +283,7 @@ export function UrlInvestigation() {
         ? 'risk'
         : domainRisk === 'low'
           ? 'safe'
-          : sectionCategories.threats;
+          : 'medium';
 
     return {
       hostname,
@@ -320,8 +320,8 @@ export function UrlInvestigation() {
 
     return [
       { label: t('urlInvDetailsIpAddress'), value: metadata?.ip_address || t('commonUnknown') },
-      { label: t('urlInvDetailsPageTitle'), value: metadata?.page_title || t('commonUnknown') },
-      { label: t('urlInvDetailsRedirectHops'), value: typeof metadata?.redirect_hops === 'number' ? String(metadata.redirect_hops) : t('commonUnknown') },
+      { label: t('urlInvDetailsPageTitle'), value: metadata?.page_title || 'Not scanned (active page fetching disabled)' },
+      { label: t('urlInvDetailsRedirectHops'), value: typeof metadata?.redirect_hops === 'number' ? String(metadata.redirect_hops) : 'Not scanned' },
       { label: t('urlInvDetailsRegistrar'), value: metadata?.registrar || t('commonUnknown') },
       { label: t('urlInvDetailsDnsA'), value: metadata?.dns_a?.length ? metadata.dns_a.join(', ') : (parsed?.hostname ? t('commonUnavailable') : t('commonUnavailable')) },
       { label: t('urlInvDetailsDnsMx'), value: metadata?.dns_mx?.length ? metadata.dns_mx.join(', ') : t('commonUnavailable') },
@@ -510,21 +510,13 @@ export function UrlInvestigation() {
                     {[
                       {
                         icon: ShieldCheck,
-                        label: t('urlInvSeverityScore'),
+                        label: 'Threat intelligence classification',
                         category: investigationSummary.sectionCategories.severity,
                         accent: CATEGORY_THEME[investigationSummary.sectionCategories.severity].accent,
                         content: (
                           <>
-                            <div className="flex items-end gap-3 mb-2">
-                              <span className="text-6xl font-semibold leading-none" style={{ color: investigationSummary.severityAccent }}><Counter value={investigationSummary.severityScore} duration={900} /></span>
-                              <div className="pb-1">
-                                <p className="text-2xl font-semibold" style={{ color: investigationSummary.severityAccent }}>{investigationSummary.severityLabel}</p>
-                                <p className={isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}>{t('urlInvOutOfHundred')}</p>
-                              </div>
-                            </div>
-                            <div className={`h-3 rounded-full overflow-hidden ${isDarkMode ? 'bg-[#1E293B]' : 'bg-[#E2E8F0]'}`}>
-                              <div className="h-full rounded-full" style={{ width: `${investigationSummary.severityScore}%`, backgroundColor: investigationSummary.severityAccent }} />
-                            </div>
+                            <p className="text-2xl font-semibold" style={{ color: investigationSummary.severityAccent }}>{investigationSummary.severityLabel}</p>
+                            <p className="text-sm mt-2 text-slate-500">Provider and URL heuristic category, not a calibrated probability.</p>
                           </>
                         )
                       },

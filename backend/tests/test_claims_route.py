@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from tests.conftest import create_test_client
 
 
@@ -100,8 +102,9 @@ def test_verify_claim_history_found(monkeypatch) -> None:
         "check_verification_history",
         lambda _claim_text: {
             "verification_result": "false",
-            "verdict": "Likely false or unsupported",
+            "verdict": "Contradicted by available evidence",
             "credibility_score": 22,
+            "created_at": datetime.now(timezone.utc).isoformat(),
             "summary": "Authorities confirmed the water supply is safe.",
         },
     )
@@ -120,7 +123,7 @@ def test_verify_claim_history_found(monkeypatch) -> None:
     assert response.json() == {
         "status": "found",
         "verification_result": "false",
-        "verdict": "Likely false or unsupported",
+        "verdict": "Contradicted by available evidence",
         "credibility_score": 22,
         "summary": "Authorities confirmed the water supply is safe.",
     }
@@ -209,6 +212,8 @@ def test_verify_claim_no_history_newsapi_unavailable(monkeypatch) -> None:
 
     assert response.status_code == 200
     payload = response.json()
-    assert payload["status"] == "generated"
+    assert payload["status"] == "unavailable"
+    assert payload["verification_result"] == "unavailable"
+    assert payload["credibility_score"] is None
     assert payload["articles_found"] == 0
     assert "warning" in payload

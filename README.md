@@ -9,6 +9,26 @@ It includes:
 - Trusted-source trending news aggregation.
 - Real-time dashboard and history views backed by Supabase records.
 
+## Readiness milestone
+
+See [National hackathon readiness](docs/NATIONAL_HACKATHON_READINESS.md) for the actual feature scope, test plan, privacy defaults and reproducible judge demo. Claim DNA Lab at `/claim-dna` runs independently of third-party providers. Verification is stateless by default; persistent shared history is opt-in for fictional demo data only. Do not use the old anonymous database policy or expose service-role credentials.
+
+## Multilingual Claim DNA (Phase 1)
+
+The lab can compare related narrative candidates in English, Hindi and Marathi using a locally provisioned multilingual E5 model. Token-overlap mode remains available without model weights, credentials or external inference. See the [benchmark and setup guide](docs/CLAIM_DNA_SEMANTIC.md) for measured results, limitations and CPU model installation. Similarity does not establish truth or origin.
+
+## Evidence Intelligence Graph (Phase 2)
+
+The `/evidence-graph` workspace maps provider-returned article snippets, exact passage cues, source attribution, possible shared reporting, publication dates, and local Claim DNA variant links. A fictional demo is explicitly labeled and works without an API key. The graph is also available in Verify Claim. See [workflow, API and limitations](docs/EVIDENCE_INTELLIGENCE_GRAPH.md).
+
+## Narrative Evolution (Phase 3)
+
+The `/narrative-evolution` workspace replays timestamped observations, deduplicates platform-scoped records, compares narrative variants, inspects explicit parent references and measures sample-only reply activity. Use its fictional demo, authorized JSON import or bounded Reddit collection. See [method and demo](docs/NARRATIVE_EVOLUTION.md).
+
+## Risk Alerts (Phase 4)
+
+The `/risk-alerts` workspace detects review-worthy activity changes in declared, comparable historical windows, explains baseline and wording-cue rules, conditionally projects the next window and compares its replay error with a persistence baseline. Fictional scenarios include a surge, steady activity and an explicit coverage gap; no background monitoring or calibrated prediction is claimed. See [method, results and API](docs/RISK_ALERTS.md).
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -20,7 +40,7 @@ It includes:
 - Python 3.11+
 - Node.js 18+ (20 LTS recommended)
 - npm 9+
-- Supabase project (URL + anon key)
+- Optional: a dedicated Supabase synthetic-demo project (URL + backend-only service-role key)
 
 ## Quick Start
 
@@ -31,13 +51,14 @@ cd backend
 python -m venv .venv
 # Windows PowerShell
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt
 ```
 
-Create `backend/.env` from `backend/.env.example` and set required values:
+Create `backend/.env` from `backend/.env.example` and set optional demo persistence values only if needed:
 
 - `SUPABASE_URL`
-- `SUPABASE_KEY`
+- `SUPABASE_KEY` (service-role key, server only)
+- `ORIGINX_SHARED_DEMO_HISTORY=true` (only for synthetic data)
 
 Recommended for local frontend integration:
 
@@ -104,6 +125,10 @@ Frontend URL (default): `http://localhost:5173`
 - `POST /verify-claim/final`
 - `GET /dashboard/summary`
 - `GET /history/verifications`
+- `POST /analysis/claim-dna` (auto, semantic or lexical mode)
+- `POST /analysis/evidence-graph` (live or explicitly synthetic)
+- `POST /analysis/narrative-evolution` (fictional, submitted or Reddit sample)
+- `POST /analysis/risk-alerts` (fictional or authorized submitted monitoring windows)
 - `POST /analysis/domain-security`
 - `POST /analysis/reddit-propagation`
 - `GET /analysis/trending-news`

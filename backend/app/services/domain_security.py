@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import ipaddress
 import re
 import socket
 import ssl
@@ -25,8 +26,26 @@ def extract_urls_from_text(text: str) -> list[str]:
 
 
 def _domain_from_url(url: str) -> str:
-    parsed = urlparse(url)
-    return (parsed.hostname or "").lower().strip()
+    try:
+        parsed = urlparse(url)
+        host = (parsed.hostname or "").lower().strip().rstrip(".")
+        if parsed.scheme not in {"http", "https"} or parsed.username or parsed.password:
+            return ""
+        if parsed.port not in {None, 80, 443}:
+            return ""
+        # This investigator accepts public DNS domain names, not raw IPs or local names.
+        try:
+            ipaddress.ip_address(host)
+            return ""
+        except ValueError:
+            pass
+        if not re.fullmatch(r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", host):
+            return ""
+        if host.endswith((".local", ".localhost", ".internal", ".lan", ".home", ".test")):
+            return ""
+        return host
+    except (ValueError, TypeError):
+        return ""
 
 
 def _safe_get_json(url: str, *, params: dict[str, Any] | None = None, timeout: int = 10) -> dict[str, Any] | None:
@@ -190,34 +209,20 @@ def _get_dns_mx_records(hostname: str) -> list[str]:
     return results
 
 
-def _fetch_url_content_metadata(url: str) -> tuple[str | None, int]:
-    try:
-        response = requests.get(
-            url,
-            timeout=12,
-            allow_redirects=True,
-            headers={"User-Agent": "OriginX Scanner/1.0"},
-        )
-    except requests.RequestException:
-        return None, 0
-
-    text = getattr(response, "text", "")
-    history = getattr(response, "history", [])
-    redirect_hops = len(history) if isinstance(history, list) else 0
-
-    title_match = re.search(r"<title[^>]*>(.*?)</title>", text or "", re.IGNORECASE | re.DOTALL)
-    if not title_match:
-        return None, redirect_hops
-
-    title = html.unescape(title_match.group(1))
-    normalized = " ".join(title.split()).strip()
-    return (normalized or None), redirect_hops
+def _fetch_url_content_metadata(url: str) -> tuple[str | None, int | None]:
+    # Never fetch arbitrary URLs on the API server. Redirect traversal and page
+    # titles require an isolated egress-restricted browser/scanner.
+    return None, None
 
 
 def _get_ssl_expiry(hostname: str) -> str | None:
     context = ssl.create_default_context()
     try:
-        with socket.create_connection((hostname, 443), timeout=8) as sock:
+        addresses = _get_dns_a_records(hostname)
+        if not addresses or any(not ipaddress.ip_address(ip).is_global for ip in addresses):
+            return None
+        # Connect to the validated IP; keep certificate validation against the hostname.
+        with socket.create_connection((addresses[0], 443), timeout=8) as sock:
             with context.wrap_socket(sock, server_hostname=hostname) as secure_sock:
                 cert = secure_sock.getpeercert()
     except OSError:
@@ -291,7 +296,7 @@ def _collect_url_metadata(url: str, domain: str) -> dict[str, Any]:
     dns_a_records: list[str] = []
     dns_mx_records: list[str] = []
     page_title: str | None = None
-    redirect_hops = 0
+    redirect_hops = None
     rdap_details: dict[str, Any] = {}
     ssl_expiry: str | None = None
 
@@ -318,7 +323,7 @@ def _collect_url_metadata(url: str, domain: str) -> dict[str, Any]:
                     dns_mx_records = [mx for mx in result if isinstance(mx, str)]
                 elif task_name == "content" and isinstance(result, tuple) and len(result) == 2:
                     page_title = result[0] if isinstance(result[0], str) or result[0] is None else None
-                    redirect_hops = result[1] if isinstance(result[1], int) else 0
+                    redirect_hops = result[1] if isinstance(result[1], int) else None
                 elif task_name == "rdap" and isinstance(result, dict):
                     rdap_details = result
                 elif task_name == "ssl" and (isinstance(result, str) or result is None):
@@ -326,6 +331,7 @@ def _collect_url_metadata(url: str, domain: str) -> dict[str, Any]:
         except TimeoutError:
             pass
 
+    dns_a_records = [ip for ip in dns_a_records if ipaddress.ip_address(ip).is_global]
     primary_ip = dns_a_records[0] if dns_a_records else None
     geo_details = _get_ip_geolocation(primary_ip) if primary_ip else {}
 
@@ -337,7 +343,8 @@ def _collect_url_metadata(url: str, domain: str) -> dict[str, Any]:
         "dns_a": dns_a_records,
         "dns_mx": dns_mx_records,
         "ssl_expiry": ssl_expiry,
-        "ssl_valid": bool(ssl_expiry),
+        "ssl_valid": True if ssl_expiry else None,
+        "page_scan_status": "not_performed",
         "location": geo_details.get("location"),
         "country": geo_details.get("country"),
         "country_code": geo_details.get("country_code"),
@@ -390,7 +397,7 @@ def _openphish_check(url: str) -> dict[str, Any] | None:
 def analyze_domain_risk(url: str) -> dict[str, Any]:
     domain = _domain_from_url(url)
     if not domain:
-        return {"domain_risk": "unknown", "reason": "No valid domain found in URL.", "url": url}
+        return {"domain_risk": "unknown", "reason": "Only public HTTP(S) DNS domains are accepted.", "url": url}
 
     metadata = _collect_url_metadata(url, domain)
 

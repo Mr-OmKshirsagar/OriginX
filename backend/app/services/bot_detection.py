@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 import re
 from typing import Any
 
@@ -10,13 +10,14 @@ from app.services.anomaly_detection import detect_anomalies
 
 def _parse_timestamp(value: Any) -> datetime:
     if isinstance(value, datetime):
-        return value
+        return value.astimezone(timezone.utc) if value.tzinfo else datetime.min.replace(tzinfo=timezone.utc)
     if isinstance(value, str):
         try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.astimezone(timezone.utc) if parsed.tzinfo else datetime.min.replace(tzinfo=timezone.utc)
         except ValueError:
             pass
-    return datetime.min
+    return datetime.min.replace(tzinfo=timezone.utc)
 
 
 def _normalize_text(value: Any) -> str:
@@ -70,10 +71,12 @@ def detect_bots(events: list[dict[str, Any]], anomalies: dict[str, Any] | None =
     for user_id, user_events in account_events.items():
         sorted_events = sorted(user_events, key=lambda item: _parse_timestamp(item.get("timestamp")))
         event_count = len(sorted_events)
+        if event_count < 3:
+            continue  # One or two observed posts cannot establish an automation pattern.
 
-        first_ts = _parse_timestamp(sorted_events[0].get("timestamp")) if sorted_events else datetime.min
-        last_ts = _parse_timestamp(sorted_events[-1].get("timestamp")) if sorted_events else datetime.min
-        span_hours = max((last_ts - first_ts).total_seconds() / 3600, 1 / 12) if first_ts != datetime.min and last_ts != datetime.min else 1
+        first_ts = _parse_timestamp(sorted_events[0].get("timestamp")) if sorted_events else datetime.min.replace(tzinfo=timezone.utc)
+        last_ts = _parse_timestamp(sorted_events[-1].get("timestamp")) if sorted_events else datetime.min.replace(tzinfo=timezone.utc)
+        span_hours = max((last_ts - first_ts).total_seconds() / 3600, 1 / 12) if first_ts != datetime.min.replace(tzinfo=timezone.utc) and last_ts != datetime.min.replace(tzinfo=timezone.utc) else 1
         posting_frequency = min(1.0, (event_count / span_hours) / 6)
 
         text_counter = Counter(_normalize_text(event.get("claim_text")) for event in user_events if _normalize_text(event.get("claim_text")))
@@ -118,18 +121,6 @@ def detect_bots(events: list[dict[str, Any]], anomalies: dict[str, Any] | None =
 
     suspicious_accounts.sort(key=lambda item: item["bot_risk_score"], reverse=True)
 
-    if not cluster_candidates and len(suspicious_accounts) >= 2:
-        top_accounts = suspicious_accounts[:3]
-        cluster_candidates.append(
-            {
-                "cluster_id": "cluster_1",
-                "members": [account["user_id"] for account in top_accounts],
-                "shared_claim": "Coordinated narrative pattern",
-                "cluster_risk_score": round(
-                    sum(account["bot_risk_score"] for account in top_accounts) / len(top_accounts)
-                ),
-            }
-        )
 
     return {
         "suspicious_accounts": suspicious_accounts[:6],

@@ -69,12 +69,7 @@ export function CredibilityGauge({ score, isDarkMode = true }: CredibilityGaugeP
     '--ambient-edge': 'rgba(15,23,42,0)'
   } as CSSProperties;
 
-  const getLabel = () => {
-    if (safeScore >= 75) return t('verifyFallbackVerdictTrue');
-    if (safeScore >= 50) return t('gaugePromising');
-    if (safeScore >= 25) return t('dashboardStatUncertain');
-    return t('verifyFallbackVerdictFalse');
-  };
+  const getLabel = () => "Evidence direction, not a verdict";
 
   const shieldPath = 'M110 20C146 20 179 29 179 29V101C179 154 145 190 110 212C75 190 41 154 41 101V29C41 29 74 20 110 20Z';
   const innerShieldPath = 'M110 36C140 36 166 43 166 43V101C166 145 138 175 110 194C82 175 54 145 54 101V43C54 43 80 36 110 36Z';
@@ -222,7 +217,7 @@ export function CredibilityGauge({ score, isDarkMode = true }: CredibilityGaugeP
           >
             {safeScore}%
           </motion.div>
-          <p className={`text-sm mt-1 ${labelTextColor}`}>{t('gaugeCredibility')}</p>
+          <p className={`text-sm mt-1 ${labelTextColor}`}>Evidence support</p>
         </div>
       </div>
 

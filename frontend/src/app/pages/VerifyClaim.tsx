@@ -27,6 +27,9 @@ import {
   Shield,
   Globe as GlobeIcon,
 } from 'lucide-react';
+import { lazy, Suspense } from "react";
+import { NarrativeEvolutionPanel } from "../components/NarrativeEvolutionPanel";
+import { ClaimDnaPanel } from "../components/ClaimDnaPanel";
 import { Sidebar } from '../components/Sidebar';
 import { CredibilityGauge } from '../components/CredibilityGauge';
 import { NetworkBackground } from '../components/NetworkBackground';
@@ -50,6 +53,7 @@ import {
   type RedditTimelineEvent,
   type VerifyClaimResponse
 } from '../services/api';
+const EvidenceGraphPanel = lazy(() => import("../components/EvidenceGraphPanel").then(m => ({default: m.EvidenceGraphPanel})));
 
 
 interface Article {
@@ -58,6 +62,7 @@ interface Article {
   source: string;
   date: string;
   similarity: number;
+  stance?: string;
   url: string;
   logo: string;
 }
@@ -98,7 +103,7 @@ interface AnimatedCounterProps {
 interface MetricCardProps {
   icon: React.ComponentType<{ className?: string }>;
   label: string;
-  value: number;
+  value: number | null;
   note: string;
   accent: string;
   glow: string;
@@ -182,7 +187,7 @@ function MetricCard({
         <div>
           <p className={`text-xs uppercase tracking-[0.18em] mb-3 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{label}</p>
           <p className={`text-3xl mb-1 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>
-            <AnimatedCounter value={value} decimals={decimals} prefix={prefix} suffix={suffix} />
+            {value == null ? "Unavailable" : <AnimatedCounter value={value} decimals={decimals} prefix={prefix} suffix={suffix} />}
           </p>
           <p className={isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}>{note}</p>
         </div>
@@ -258,62 +263,6 @@ function SpreadTimelinePanel({ eyebrow, heading, events, isDarkMode }: SpreadTim
   );
 }
 
-function buildMockAnomalyResponse(events: PropagationEvent[], claimText: string): AnomalyDetectionResponse {
-  const accounts = Array.from(new Set(events.map((event) => event.user_id).filter(Boolean)));
-  const leadAccounts = accounts.slice(0, 4);
-  return {
-    events_count: events.length,
-    anomalies: [
-      {
-        type: 'burst_posting',
-        severity: 'high',
-        score: 84,
-        accounts: leadAccounts.slice(0, 3),
-        explanation: 'Unusual spike in posts detected for this narrative.'
-      },
-      {
-        type: 'synchronized_activity',
-        severity: 'medium',
-        score: 72,
-        accounts: leadAccounts,
-        explanation: 'Multiple accounts posted similar content within a short time window.',
-        narrative_key: claimText
-      },
-      {
-        type: 'domain_amplification',
-        severity: 'medium',
-        score: 61,
-        accounts: leadAccounts.slice(0, 2),
-        explanation: 'Repeated sharing of the same suspicious domain.'
-      }
-    ]
-  };
-}
-
-function buildMockBotResponse(events: PropagationEvent[], claimText: string): BotDetectionResponse {
-  const accounts = Array.from(new Set(events.map((event) => event.user_id).filter(Boolean)));
-  const suspiciousAccounts = accounts.slice(0, 3).map((account, index) => ({
-    user_id: account,
-    bot_risk_score: 74 - (index * 9),
-    risk_level: index === 0 ? 'high' as const : 'moderate' as const,
-    signals: index === 0 ? ['high_sync', 'duplicate_content'] : ['synchronized_activity', 'high_posting_frequency']
-  }));
-
-  return {
-    suspicious_accounts: suspiciousAccounts,
-    clusters: suspiciousAccounts.length >= 2
-      ? [
-          {
-            cluster_id: 'cluster_1',
-            members: suspiciousAccounts.map((account) => account.user_id),
-            shared_claim: claimText,
-            cluster_risk_score: 82
-          }
-        ]
-      : []
-  };
-}
-
 export function VerifyClaim() {
   const location = useLocation();
   const navigationState = location.state as { claim?: string; claimText?: string; autoAnalyze?: boolean; source?: string } | null;
@@ -336,13 +285,10 @@ export function VerifyClaim() {
   const [redditData, setRedditData] = useState<RedditPropagationResponse | null>(null);
   const [redditAnomalyData, setRedditAnomalyData] = useState<AnomalyDetectionResponse | null>(null);
   const [redditBotData, setRedditBotData] = useState<BotDetectionResponse | null>(null);
+  const [verificationSeconds, setVerificationSeconds] = useState<number | null>(null);
   const [redditError, setRedditError] = useState<string | null>(null);
   const [isLoadingReddit, setIsLoadingReddit] = useState(false);
   const [isLoadingRedditInsights, setIsLoadingRedditInsights] = useState(false);
-  const [isLoadingX, setIsLoadingX] = useState(false);
-  const [isLoadingFacebook, setIsLoadingFacebook] = useState(false);
-  const [isLoadingInstagram, setIsLoadingInstagram] = useState(false);
-  const [isLoadingNews, setIsLoadingNews] = useState(false);
   const [showAllTrustedSources, setShowAllTrustedSources] = useState(false);
   const [showAllSuspiciousSources, setShowAllSuspiciousSources] = useState(false);
   const [ttsStatus, setTtsStatus] = useState<'idle' | 'loading' | 'playing' | 'paused'>('idle');
@@ -419,15 +365,13 @@ export function VerifyClaim() {
               : 45;
         const similarity = similarityRaw > 1 ? similarityRaw / 100 : similarityRaw;
         const sourcePublishedDate = source.published_at || source.publishedAt || source.published || source.date;
-        let formattedPublishedDate = t('verifyLiveNow');
+        let formattedPublishedDate = "Publication date unavailable";
 
         if (sourcePublishedDate) {
           const parsedPublishedDate = new Date(sourcePublishedDate);
           formattedPublishedDate = Number.isNaN(parsedPublishedDate.getTime())
             ? sourcePublishedDate
             : parsedPublishedDate.toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' });
-        } else if (analyzedAt) {
-          formattedPublishedDate = analyzedAt.toLocaleDateString(locale, { month: 'long', day: 'numeric', year: 'numeric' });
         }
 
         return {
@@ -436,6 +380,7 @@ export function VerifyClaim() {
           source: source.source || t('verifyUnknownSource'),
           date: formattedPublishedDate,
           similarity: Math.max(0, Math.min(similarity, 1)),
+          stance: source.stance_label,
           url: source.url || '#',
           logo: '📰'
         };
@@ -520,125 +465,31 @@ export function VerifyClaim() {
     timeStyle: 'short'
   }).format(analyzedAt || new Date());
 
-  const credibilityScore = Math.round(Number(verificationData?.credibility_score ?? 82));
+  const rawScore = verificationData?.credibility_score;
+  const credibilityScore = typeof rawScore === 'number' && Number.isFinite(rawScore) ? Math.round(rawScore) : null;
+  const resultState = verificationData?.verification_result;
+  const isSupported = resultState === 'true';
+  const isContradicted = resultState === 'false';
 
-  const trustedSources = articles.filter((article) => article.similarity >= 0.7);
-  const suspiciousSources = articles.filter((article) => article.similarity < 0.7);
+  const trustedSources = articles.filter((article) => article.stance === "supports");
+  const suspiciousSources = articles.filter((article) => article.stance === "contradicts");
   const visibleTrustedSources = showAllTrustedSources ? trustedSources : trustedSources.slice(0, 3);
   const visibleSuspiciousSources = showAllSuspiciousSources ? suspiciousSources : suspiciousSources.slice(0, 3);
-  const hasThreatSignal = suspiciousSources.length > 0 || credibilityScore < 50;
-  const threatPanelTheme = hasThreatSignal
-    ? {
-        eyebrow: t('verifyThreatIntelligence'),
-        headline: t('verifyThreatHeadlineSuspicious'),
-        description: t('verifyThreatDescriptionSuspicious'),
-        badge: t('verifyThreatBadgeHighRisk'),
-        domainText: t('verifyThreatDomainRisk'),
-        statusText: t('verifyThreatStatusSuspicious'),
-        score: 2,
-        topBar: 'linear-gradient(90deg, #EF4444, #F97316, #CA8A04)',
-        orbTop: 'rgba(239,68,68,0.12)',
-        orbBottom: 'linear-gradient(90deg, rgba(239,68,68,0.08), transparent)',
-        panelBorderDark: 'border-white/8',
-        panelBorderLight: 'border-[#E2E8F0]',
-        iconSurface: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(239,68,68,0.1))',
-        iconColor: '#F87171',
-        eyebrowDark: 'text-[#F87171]',
-        eyebrowLight: 'text-[#DC2626]',
-        badgeBorder: 'rgba(239,68,68,0.3)',
-        badgeSurface: 'linear-gradient(90deg, rgba(239,68,68,0.15), rgba(239,68,68,0.05))',
-        badgeText: '#EF4444',
-        metricCardDark: 'bg-gradient-to-br from-[#1F2937] to-[#111827] border-[#374151]/60 hover:border-[#F87171]/40 hover:shadow-[0_16px_32px_rgba(239,68,68,0.12)]',
-        metricCardLight: 'bg-gradient-to-br from-white to-[#F9FAFB] border-[#E5E7EB] hover:border-[#FCA5A5] hover:shadow-lg',
-        metricIconSurface: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(239,68,68,0.1))',
-        metricIconHoverSurface: 'linear-gradient(135deg, rgba(239,68,68,0.3), rgba(239,68,68,0.2))',
-        metricAccent: '#EF4444',
-        metricMutedDark: 'text-[#9CA3AF]',
-        metricMutedLight: 'text-[#6B7280]',
-        buttonDark: 'bg-gradient-to-r from-[#EF4444]/12 to-[#F97316]/8 border-[#EF4444]/30 hover:border-[#EF4444]/60 hover:shadow-[0_20px_40px_rgba(239,68,68,0.15)]',
-        buttonLight: 'bg-gradient-to-r from-[#FEE2E2] to-[#FEF3C7] border-[#FCA5A5] hover:border-[#F87171] hover:shadow-lg',
-        buttonIcon: 'linear-gradient(135deg, #EF4444, #F97316)',
-        buttonTitleLight: 'text-[#7F1D1D]',
-        buttonSubtitleLight: 'text-[#B45309]',
-        actionText: '#EF4444',
-      }
-    : {
-        eyebrow: t('verifyThreatIntelligence'),
-        headline: t('verifyThreatHeadlineSafe'),
-        description: t('verifyThreatDescriptionSafe'),
-        badge: t('verifyThreatBadgeLowRisk'),
-        domainText: t('verifyThreatDomainSafe'),
-        statusText: t('verifyThreatStatusSafe'),
-        score: 8,
-        topBar: 'linear-gradient(90deg, #22C55E, #10B981, #14B8A6)',
-        orbTop: 'rgba(34,197,94,0.12)',
-        orbBottom: 'linear-gradient(90deg, rgba(34,197,94,0.08), transparent)',
-        panelBorderDark: 'border-white/8',
-        panelBorderLight: 'border-[#D1FAE5]',
-        iconSurface: 'linear-gradient(135deg, rgba(34,197,94,0.2), rgba(16,185,129,0.1))',
-        iconColor: '#22C55E',
-        eyebrowDark: 'text-[#4ADE80]',
-        eyebrowLight: 'text-[#15803D]',
-        badgeBorder: 'rgba(34,197,94,0.28)',
-        badgeSurface: 'linear-gradient(90deg, rgba(34,197,94,0.16), rgba(16,185,129,0.06))',
-        badgeText: '#22C55E',
-        metricCardDark: 'bg-gradient-to-br from-[#14231C] to-[#111827] border-[#2C4A3A]/70 hover:border-[#4ADE80]/45 hover:shadow-[0_16px_32px_rgba(34,197,94,0.12)]',
-        metricCardLight: 'bg-gradient-to-br from-white to-[#F0FDF4] border-[#BBF7D0] hover:border-[#4ADE80] hover:shadow-lg',
-        metricIconSurface: 'linear-gradient(135deg, rgba(34,197,94,0.2), rgba(16,185,129,0.1))',
-        metricIconHoverSurface: 'linear-gradient(135deg, rgba(34,197,94,0.3), rgba(16,185,129,0.18))',
-        metricAccent: '#22C55E',
-        metricMutedDark: 'text-[#9CA3AF]',
-        metricMutedLight: 'text-[#6B7280]',
-        buttonDark: 'bg-gradient-to-r from-[#22C55E]/14 to-[#14B8A6]/10 border-[#22C55E]/30 hover:border-[#4ADE80]/60 hover:shadow-[0_20px_40px_rgba(34,197,94,0.14)]',
-        buttonLight: 'bg-gradient-to-r from-[#DCFCE7] to-[#CCFBF1] border-[#86EFAC] hover:border-[#22C55E] hover:shadow-lg',
-        buttonIcon: 'linear-gradient(135deg, #22C55E, #14B8A6)',
-        buttonTitleLight: 'text-[#14532D]',
-        buttonSubtitleLight: 'text-[#0F766E]',
-        actionText: '#22C55E',
-      };
-  const ThreatPanelIcon = hasThreatSignal ? AlertTriangle : ShieldCheck;
-
-  const fallbackVerdictLabel = credibilityScore >= 75
-    ? t('verifyFallbackVerdictTrue')
-    : credibilityScore >= 50
-      ? t('historyStatusUncertain')
-      : t('verifyFallbackVerdictFalse');
-  const verdictLabel = localizeBackendVerdict(verificationData?.verdict) || fallbackVerdictLabel;
-
-  const verificationVerdict = credibilityScore >= 75
-    ? {
-        label: verdictLabel,
-        status: verificationData ? t('verifyLiveBackendAnalysis') : t('verifyActiveAnalysis'),
-        accent: '#22C55E',
-        glow: 'rgba(34,197,94,0.18)',
-        badge: verificationData?.status === 'found' ? t('verifyServedHistory') : t('verifyMultiSourceVerified')
-      }
-    : credibilityScore >= 50
-      ? {
-          label: verdictLabel,
-          status: verificationData ? t('verifyLiveBackendAnalysis') : t('verifyNeedsReview'),
-          accent: '#3B82F6',
-          glow: 'rgba(59,130,246,0.18)',
-          badge: verificationData?.status === 'found' ? t('verifyServedHistory') : t('verifyMixedSignalPattern')
-        }
-      : {
-          label: verdictLabel,
-          status: verificationData ? t('verifyLiveBackendAnalysis') : t('verifyHighRiskSignal'),
-          accent: '#EF4444',
-          glow: 'rgba(239,68,68,0.18)',
-          badge: verificationData?.status === 'found' ? t('verifyServedHistory') : t('verifyConflictingEvidence')
-        };
-
+  const verdictLabel = verificationData?.verdict || "Verdict unavailable";
+  const verificationVerdict = {
+    label: verdictLabel,
+    status: resultState === 'unavailable' ? "Evidence provider unavailable" : verificationData?.status === 'found' ? "Cached evidence (recent)" : "Evidence evaluated",
+    accent: isSupported ? '#22C55E' : isContradicted ? '#EF4444' : '#F59E0B',
+    badge: isSupported || isContradicted ? "Heuristic evidence assessment" : "Further verification needed",
+  };
   const trustIndicators = [
-    { icon: BadgeCheck, label: t('verifyMultiSourceVerified'), accent: '#22C55E' },
-    { icon: ScanSearch, label: t('verifyHighSimilarity'), accent: '#22D3EE' },
-    { icon: ShieldCheck, label: t('verifyTrustedPublishers'), accent: '#3B82F6' }
+    { icon: ScanSearch, label: "Retrieved evidence", accent: '#22D3EE' },
   ];
 
   const metricCards = [
     {
       icon: ShieldCheck,
-      label: t('verifyTrustedSourcesFound'),
+      label: 'Supporting snippets',
       value: trustedSources.length,
       note: t('verifyLiveEvidenceBackend'),
       accent: '#22C55E',
@@ -646,7 +497,7 @@ export function VerifyClaim() {
     },
     {
       icon: ShieldAlert,
-      label: t('verifySuspiciousSources'),
+      label: 'Contradicting snippets',
       value: suspiciousSources.length,
       note: t('verifyNeedsAdditionalVerification'),
       accent: '#EF4444',
@@ -655,7 +506,7 @@ export function VerifyClaim() {
     {
       icon: Clock3,
       label: t('verifyVerificationTime'),
-      value: 2.3,
+      value: verificationSeconds ?? 0,
       decimals: 1,
       suffix: 's',
       note: verificationData?.status === 'found' ? t('verifyServedCacheHistory') : t('verifyFullBackendPipeline'),
@@ -664,16 +515,16 @@ export function VerifyClaim() {
     },
     {
       icon: Bot,
-      label: t('verifyAiConfidenceLevel'),
+      label: 'Evidence support index',
       value: credibilityScore,
       suffix: '%',
-      note: t('verifyModelCertainty'),
+      note: 'Heuristic directional evidence, not a probability',
       accent: '#3B82F6',
       glow: 'rgba(59,130,246,0.18)'
     }
   ];
 
-  const summaryText = localizeBackendSummary(verificationData?.summary) || t('verifySummaryFallback');
+  const summaryText = localizeBackendSummary(verificationData?.summary) || "No evidence summary available.";
   const summaryParts = summaryText.split(/(?<=[.!?।])\s+/).filter(Boolean);
 
   const explanationPoints = [
@@ -683,11 +534,11 @@ export function VerifyClaim() {
     },
     {
       title: t('verifyCrossSourceConsistency'),
-      body: summaryParts[1] || t('verifyCrossSourceConsistencyBody')
+      body: summaryParts[1] || 'No additional conclusion available.'
     },
     {
       title: t('verifyConflictingEvidenceCheck'),
-      body: summaryParts[2] || t('verifyConflictingEvidenceBody')
+      body: summaryParts[2] || 'Review source snippets for possible contradictions.'
     }
   ];
 
@@ -698,7 +549,7 @@ export function VerifyClaim() {
   const redditEdges: RedditEdge[] = redditData?.edges ?? redditData?.analysis.edges ?? redditData?.analysis.graph?.edges ?? [];
   const redditSpreadNodes = redditNodes.length || redditData?.analysis.spread_nodes || 0;
   const redditEventsCount = redditData?.events_captured ?? redditData?.analysis.events_captured ?? redditData?.events_count ?? 0;
-  const redditPatientZero = redditData?.patient_zero ?? redditData?.analysis.patient_zero ?? null;
+  const redditPatientZero = redditData?.earliest_observed?.user_id ?? redditData?.analysis.earliest_observed?.user_id ?? null;
   const redditTopAmplifier = redditData?.top_amplifier ?? redditData?.analysis.top_amplifier ?? redditData?.analysis.super_spreader ?? null;
   const redditEvents = redditData?.events ?? [];
   const redditTimelinePayload: RedditTimelineEvent[] = redditData?.timeline ?? redditData?.analysis.timeline ?? [];
@@ -734,7 +585,7 @@ export function VerifyClaim() {
       lineColor: event.line_color || '#FF8A5B'
     };
   });
-  const redditCenterNodeId = redditNodes.find((node) => node.is_patient_zero)?.id ?? redditNodes[0]?.id ?? null;
+  const redditCenterNodeId = redditNodes.find((node) => node.is_earliest_observed)?.id ?? redditNodes[0]?.id ?? null;
   const redditOrbitNodeIds = redditNodes
     .filter((node) => node.id !== redditCenterNodeId)
     .map((node) => node.id);
@@ -747,7 +598,7 @@ export function VerifyClaim() {
         x: 50,
         y: 50,
         size: 34,
-        isPatientZero: Boolean(node.is_patient_zero),
+        isPatientZero: Boolean(node.is_earliest_observed),
         isTopAmplifier: Boolean(node.is_top_amplifier)
       };
     }
@@ -762,7 +613,7 @@ export function VerifyClaim() {
       x: 50 + (Math.cos(angle) * radius),
       y: 50 + (Math.sin(angle) * radius),
       size: node.is_top_amplifier ? 26 : 22,
-      isPatientZero: Boolean(node.is_patient_zero),
+      isPatientZero: Boolean(node.is_earliest_observed),
       isTopAmplifier: Boolean(node.is_top_amplifier)
     };
   });
@@ -831,176 +682,10 @@ export function VerifyClaim() {
 
 
   const platformSpreadTimelines = {
-    reddit: {
-      eyebrow: t('verifyNarrativeSpreadTimeline'),
-      heading: t('verifyPropagationEvents'),
-      events: redditTimelineEvents
-    },
-    x: {
-      eyebrow: t('verifyNarrativeSpreadTimeline'),
-      heading: t('verifyPostVelocityX'),
-      events: [
-        {
-          title: t('verifyTimelineFirstPostDetected'),
-          detail: t('verifyTimelineFirstPostDetectedDetail'),
-          time: t('verifyTimeHoursAgo', { n: 4 }),
-          metric: t('verifyMetricOnePost'),
-          dotColor: '#1DA1F2',
-          lineColor: '#1DA1F2'
-        },
-        {
-          title: t('verifyTimelineRetweetBurst'),
-          detail: t('verifyTimelineRetweetBurstDetail'),
-          time: t('verifyTimeHoursAgo', { n: 3 }),
-          metric: t('verifyMetricRetweets', { count: 24 }),
-          dotColor: '#60A5FA',
-          lineColor: '#60A5FA'
-        },
-        {
-          title: t('verifyTimelineReplyVolumeRose'),
-          detail: t('verifyTimelineReplyVolumeRoseDetail'),
-          time: t('verifyTimeMinutesAgo', { n: 90 }),
-          metric: t('verifyMetricReplies', { count: 57 }),
-          dotColor: '#38BDF8',
-          lineColor: '#38BDF8'
-        },
-        {
-          title: t('verifyTimelineCurrentStatus'),
-          detail: t('verifyTimelineCurrentStatusDetailX'),
-          time: t('verifyNow'),
-          metric: t('verifyMentionsLive', { count: 47 }),
-          dotColor: '#22C55E',
-          lineColor: '#22C55E'
-        }
-      ]
-    },
-    facebook: {
-      eyebrow: t('verifyNarrativeSpreadTimeline'),
-      heading: t('verifyCommunityDistributionFlow'),
-      events: [
-        {
-          title: t('verifyTimelineInitialShare'),
-          detail: t('verifyTimelineInitialShareDetail'),
-          time: t('verifyTimeHoursAgo', { n: 5 }),
-          metric: t('verifyMetricOneShare'),
-          dotColor: '#1877F2',
-          lineColor: '#1877F2'
-        },
-        {
-          title: t('verifyTimelinePageToGroupSpread'),
-          detail: t('verifyTimelinePageToGroupSpreadDetail'),
-          time: t('verifyTimeDecimalHoursAgo', { n: '3.5' }),
-          metric: t('verifyMetricShares', { count: 28 }),
-          dotColor: '#60A5FA',
-          lineColor: '#60A5FA'
-        },
-        {
-          title: t('verifyTimelineReactionSurge'),
-          detail: t('verifyTimelineReactionSurgeDetail'),
-          time: t('verifyTimeHoursAgo', { n: 2 }),
-          metric: t('verifyMetricComments', { count: 124 }),
-          dotColor: '#93C5FD',
-          lineColor: '#93C5FD'
-        },
-        {
-          title: t('verifyTimelineCurrentStatus'),
-          detail: t('verifyTimelineCurrentStatusDetailFacebook'),
-          time: t('verifyNow'),
-          metric: t('verifySharesTracked', { count: 89 }),
-          dotColor: '#EF4444',
-          lineColor: '#EF4444'
-        }
-      ]
-    },
-    instagram: {
-      eyebrow: t('verifyNarrativeSpreadTimeline'),
-      heading: t('verifyVisualPropagationSequence'),
-      events: [
-        {
-          title: t('verifyTimelineStoryUpload'),
-          detail: t('verifyTimelineStoryUploadDetail'),
-          time: t('verifyTimeHoursAgo', { n: 6 }),
-          metric: t('verifyMetricOneStory'),
-          dotColor: '#E1306C',
-          lineColor: '#E1306C'
-        },
-        {
-          title: t('verifyTimelineReelReposts'),
-          detail: t('verifyTimelineReelRepostsDetail'),
-          time: t('verifyTimeHoursAgo', { n: 4 }),
-          metric: t('verifyMetricReposts', { count: 18 }),
-          dotColor: '#F472B6',
-          lineColor: '#F472B6'
-        },
-        {
-          title: t('verifyTimelineCommentSpike'),
-          detail: t('verifyTimelineCommentSpikeDetail'),
-          time: t('verifyTimeHoursAgo', { n: 2 }),
-          metric: t('verifyMetricComments', { count: 421 }),
-          dotColor: '#FB7185',
-          lineColor: '#FB7185'
-        },
-        {
-          title: t('verifyTimelineCurrentStatus'),
-          detail: t('verifyTimelineCurrentStatusDetailInstagram'),
-          time: t('verifyNow'),
-          metric: t('verifyPostsActive', { count: 63 }),
-          dotColor: '#FBBF24',
-          lineColor: '#FBBF24'
-        }
-      ]
-    },
-    news: {
-      eyebrow: t('verifyNarrativeSpreadTimeline'),
-      heading: t('verifyCoverageExpansionTimeline'),
-      events: [
-        {
-          title: t('verifyTimelineFirstPickup'),
-          detail: t('verifyTimelineFirstPickupDetail'),
-          time: t('verifyTimeHoursAgo', { n: 8 }),
-          metric: t('verifyMetricOneArticle'),
-          dotColor: '#FF6B00',
-          lineColor: '#FF6B00'
-        },
-        {
-          title: t('verifyTimelineWireDistribution'),
-          detail: t('verifyTimelineWireDistributionDetail'),
-          time: t('verifyTimeHoursAgo', { n: 5 }),
-          metric: t('verifyMetricArticles', { count: 22 }),
-          dotColor: '#FB923C',
-          lineColor: '#FB923C'
-        },
-        {
-          title: t('verifyTimelineTieredCoverageSplit'),
-          detail: t('verifyTimelineTieredCoverageSplitDetail'),
-          time: t('verifyTimeHoursAgo', { n: 3 }),
-          metric: t('verifyMetricTierOneMentions', { count: 47 }),
-          dotColor: '#FDBA74',
-          lineColor: '#FDBA74'
-        },
-        {
-          title: t('verifyTimelineCurrentStatus'),
-          detail: t('verifyTimelineCurrentStatusDetailNews'),
-          time: t('verifyNow'),
-          metric: t('verifyArticlesTracked', { count: 124 }),
-          dotColor: '#22C55E',
-          lineColor: '#22C55E'
-        }
-      ]
-    }
-  } as const;
-
-  const explanationHeadline = credibilityScore >= 75
-    ? t('verifyExplanationHeadlineHigh')
-    : credibilityScore >= 50
-      ? t('verifyExplanationHeadlineMedium')
-      : t('verifyExplanationHeadlineLow');
-
-  const practicalTakeaway = credibilityScore >= 75
-    ? t('verifyPracticalTakeawayHigh')
-    : credibilityScore >= 50
-      ? t('verifyPracticalTakeawayMedium')
-      : t('verifyPracticalTakeawayLow');
+    reddit: { eyebrow: "Observed narrative timeline", heading: "Collected events", events: redditTimelineEvents },
+  };
+  const explanationHeadline = verdictLabel;
+  const practicalTakeaway = "Treat automated snippet analysis as an investigative lead. Read the source evidence before drawing conclusions.";
 
   const aiSummarySpeechText = `${explanationHeadline}. ${summaryText}. ${practicalTakeaway}`;
 
@@ -1055,18 +740,14 @@ export function VerifyClaim() {
 
   const hasPendingClaimChanges = Boolean(showResults && lastAnalyzedClaim.trim() && claim.trim() !== lastAnalyzedClaim.trim());
 
-  const getSourceRating = (similarity: number) => {
-    if (similarity >= 0.85) return 'A+';
-    if (similarity >= 0.75) return 'A';
-    if (similarity >= 0.6) return 'B';
-    if (similarity >= 0.4) return 'C';
-    return 'D';
-  };
+
 
   const runClaimVerification = async (claimText: string) => {
     const normalizedClaim = claimText.trim();
     if (!normalizedClaim) return;
 
+    const startedAt = performance.now();
+    setVerificationSeconds(null);
     setIsAnalyzing(true);
     setShowResults(false);
     setAnalysisError(null);
@@ -1078,6 +759,7 @@ export function VerifyClaim() {
 
     try {
       const response = await verifyClaim(normalizedClaim, language);
+      setVerificationSeconds((performance.now() - startedAt) / 1000);
       setVerificationData(response);
       setAnalyzedAt(new Date());
       setLastAnalyzedClaim(normalizedClaim);
@@ -1150,30 +832,17 @@ export function VerifyClaim() {
     }
   };
 
-  const loadRedditInsights = async (events: PropagationEvent[], claimText: string) => {
+  const loadRedditInsights = async (events: PropagationEvent[], _claimText: string) => {
     if (!events.length) {
-      setRedditAnomalyData(buildMockAnomalyResponse(events, claimText));
-      setRedditBotData(buildMockBotResponse(events, claimText));
+      setRedditAnomalyData(null);
+      setRedditBotData(null);
       return;
     }
-
     setIsLoadingRedditInsights(true);
     try {
-      const [anomalyResult, botResult] = await Promise.allSettled([
-        analyzeAnomalies(events),
-        analyzeBots(events),
-      ]);
-
-      setRedditAnomalyData(
-        anomalyResult.status === 'fulfilled'
-          ? anomalyResult.value
-          : buildMockAnomalyResponse(events, claimText)
-      );
-      setRedditBotData(
-        botResult.status === 'fulfilled'
-          ? botResult.value
-          : buildMockBotResponse(events, claimText)
-      );
+      const [anomalyResult, botResult] = await Promise.allSettled([analyzeAnomalies(events), analyzeBots(events)]);
+      setRedditAnomalyData(anomalyResult.status === 'fulfilled' ? anomalyResult.value : null);
+      setRedditBotData(botResult.status === 'fulfilled' ? botResult.value : null);
     } finally {
       setIsLoadingRedditInsights(false);
     }
@@ -1184,7 +853,7 @@ export function VerifyClaim() {
 
     if (activePlatform === platform) return;
 
-    if (platform === 'reddit' && !claim.trim()) return;
+    if (platform === 'reddit' && !lastAnalyzedClaim.trim()) return;
 
     if (platform === 'reddit' && !isLoadingReddit && !redditData) {
       setIsLoadingReddit(true);
@@ -1193,34 +862,23 @@ export function VerifyClaim() {
       setRedditBotData(null);
       try {
         const response = await analyzeRedditPropagation({
-          query: claim.trim(),
+          include_evolution: true,
+          query: lastAnalyzedClaim.trim(),
           limit: 10,
           include_comments: true,
           comments_per_post: 5,
         });
         setRedditData(response);
-        await loadRedditInsights(response.events ?? [], claim.trim());
+        await loadRedditInsights(response.events ?? [], lastAnalyzedClaim.trim());
       } catch (error) {
         setRedditError(error instanceof Error ? error.message : 'Failed to analyze Reddit propagation.');
-        setRedditAnomalyData(buildMockAnomalyResponse([], claim.trim()));
-        setRedditBotData(buildMockBotResponse([], claim.trim()));
+        setRedditAnomalyData(null);
+        setRedditBotData(null);
       } finally {
         setIsLoadingReddit(false);
       }
     } else if (platform === 'reddit' && redditData && !redditAnomalyData && !redditBotData && !isLoadingRedditInsights) {
-      void loadRedditInsights(redditData.events ?? [], claim.trim());
-    } else if (platform === 'x' && !isLoadingX) {
-      setIsLoadingX(true);
-      setTimeout(() => setIsLoadingX(false), 500);
-    } else if (platform === 'facebook' && !isLoadingFacebook) {
-      setIsLoadingFacebook(true);
-      setTimeout(() => setIsLoadingFacebook(false), 500);
-    } else if (platform === 'instagram' && !isLoadingInstagram) {
-      setIsLoadingInstagram(true);
-      setTimeout(() => setIsLoadingInstagram(false), 500);
-    } else if (platform === 'news' && !isLoadingNews) {
-      setIsLoadingNews(true);
-      setTimeout(() => setIsLoadingNews(false), 500);
+      void loadRedditInsights(redditData.events ?? [], lastAnalyzedClaim.trim());
     }
   };
 
@@ -1296,6 +954,7 @@ export function VerifyClaim() {
 
               <div className={`rounded-2xl border p-3 ${isDarkMode ? 'bg-[#0A1226]/90 border-[#1E293B]' : 'bg-white/95 border-[#E2E8F0]'}`}>
                 <label className={`mb-2 block text-xs font-semibold uppercase tracking-[0.14em] ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyClaimToVerify')}</label>
+                <p className="mb-2 text-xs text-slate-500">Do not submit personal or confidential information. Verification may send the claim to external providers. Shared demo history is available only when enabled by the operator.</p>
                 <textarea
                   value={claim}
                   onChange={(e) => setClaim(e.target.value)}
@@ -1440,7 +1099,7 @@ export function VerifyClaim() {
                     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                       <div className="min-w-0">
                         <p className={`text-[11px] uppercase tracking-[0.16em] mb-1 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyAnalyzedClaim')}</p>
-                        <p className={`text-base leading-snug truncate lg:whitespace-normal ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{claim}</p>
+                        <p className={`text-base leading-snug truncate lg:whitespace-normal ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{lastAnalyzedClaim || claim}</p>
                       </div>
 
                       <div className={`rounded-xl border px-3 py-2 ${
@@ -1481,10 +1140,10 @@ export function VerifyClaim() {
                       <div className="w-full lg:w-[36%] lg:pr-4 lg:border-r lg:border-white/10">
                         <div className="mb-4">
                           <p className={`text-[11px] uppercase tracking-[0.16em] mb-1 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyCredibilityVisualization')}</p>
-                          <h2 className={`text-base ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyCredibilityMeterTitle')}</h2>
+                          <h2 className={`text-base ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>Evidence support index</h2>
                         </div>
                         <div className="flex items-center justify-center">
-                          <CredibilityGauge score={credibilityScore} isDarkMode={isDarkMode} />
+                          {credibilityScore === null ? <div className='py-12 text-center text-[#94A3B8]'>No evidence index available</div> : <CredibilityGauge score={credibilityScore} isDarkMode={isDarkMode} />}
                         </div>
                       </div>
 
@@ -1605,15 +1264,15 @@ export function VerifyClaim() {
                         </h3>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex items-center rounded-full border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-3 py-1 text-xs text-[#F59E0B]">{t('verifyConfidenceLabel', { score: credibilityScore })}</span>
+                        <span className="inline-flex items-center rounded-full border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-3 py-1 text-xs text-[#F59E0B]">{credibilityScore === null ? 'Evidence index unavailable' : `Evidence support index: ${credibilityScore}%`}</span>
                         <span
                           className="inline-flex items-center rounded-full border px-3 py-1 text-xs"
                           style={{ borderColor: `${verificationVerdict.accent}33`, color: verificationVerdict.accent, backgroundColor: `${verificationVerdict.accent}18` }}
                         >
                           {t('verifyVerdictBadge', { verdict: verificationVerdict.label })}
                         </span>
-                        <span className="inline-flex items-center rounded-full border border-[#22C55E]/20 bg-[#22C55E]/10 px-3 py-1 text-xs text-[#22C55E]">{t('verifyTrustedSourcesBadge', { count: trustedSources.length })}</span>
-                        <span className="inline-flex items-center rounded-full border border-[#EF4444]/20 bg-[#EF4444]/10 px-3 py-1 text-xs text-[#EF4444]">{t('verifyConflictingSourcesBadge', { count: suspiciousSources.length })}</span>
+                        <span className="inline-flex items-center rounded-full border border-[#22C55E]/20 bg-[#22C55E]/10 px-3 py-1 text-xs text-[#22C55E]">{trustedSources.length} supporting snippets</span>
+                        <span className="inline-flex items-center rounded-full border border-[#EF4444]/20 bg-[#EF4444]/10 px-3 py-1 text-xs text-[#EF4444]">{suspiciousSources.length} contradicting snippets</span>
                       </div>
                     </div>
 
@@ -1640,6 +1299,7 @@ export function VerifyClaim() {
                 </motion.div>
               </div>
 
+              {verificationData?.evidence_graph && <Suspense fallback={<p className="text-sm text-slate-500">Loading evidence graph…</p>}><EvidenceGraphPanel graph={verificationData.evidence_graph} isDarkMode={isDarkMode} /></Suspense>}
               {/* Evidence Articles */}
               <div className={`rounded-2xl border p-8 shadow-sm transition-colors ${
                 isDarkMode
@@ -1658,15 +1318,15 @@ export function VerifyClaim() {
                   <div className={`rounded-2xl border p-6 ${isDarkMode ? 'bg-[#0B1120]/80 border-[#22C55E]/20' : 'bg-[#F8FAFC] border-[#BBF7D0]'}`}>
                     <div className="flex items-center justify-between mb-5">
                       <div>
-                        <p className="text-sm text-[#22C55E]">{t('verifyTrustedSourcesSection')}</p>
-                        <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{t('verifyTrustedSourcesAligned', { count: trustedSources.length })}</p>
+                        <p className="text-sm text-[#22C55E]">{'Supporting evidence snippets'}</p>
+                        <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{trustedSources.length} supporting snippets</p>
                       </div>
                       <ShieldCheck className="w-5 h-5 text-[#22C55E]" />
                     </div>
                     <div className="space-y-4">
                       {trustedSources.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-10 text-center">
-                          <p className={`text-sm ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyNoTrustedSources')}</p>
+                          <p className={`text-sm ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{'No supporting snippets retrieved.'}</p>
                         </div>
                       ) : visibleTrustedSources.map((article, index) => (
                         <motion.div
@@ -1693,7 +1353,7 @@ export function VerifyClaim() {
                             </div>
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            <span className="rounded-full border border-[#22C55E]/20 bg-[#22C55E]/10 px-3 py-1 text-xs text-[#4ADE80]">{t('verifyCredibilityLabel')} {getSourceRating(article.similarity)}</span>
+                            <span className="rounded-full border border-[#22C55E]/20 bg-[#22C55E]/10 px-3 py-1 text-xs text-[#4ADE80]">Lexical overlap {Math.round(article.similarity * 100)}%</span>
                             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-[#94A3B8]">{t('verifyPublishedLabel', { date: article.date })}</span>
                           </div>
                         </motion.div>
@@ -1719,15 +1379,15 @@ export function VerifyClaim() {
                   <div className={`rounded-2xl border p-6 ${isDarkMode ? 'bg-[#0B1120]/80 border-[#EF4444]/20' : 'bg-[#F8FAFC] border-[#FECACA]'}`}>
                     <div className="flex items-center justify-between mb-5">
                       <div>
-                        <p className="text-sm text-[#EF4444]">{t('verifySuspiciousSourcesSection')}</p>
-                        <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{t('verifySuspiciousSourcesCaution', { count: suspiciousSources.length })}</p>
+                        <p className="text-sm text-[#EF4444]">{'Contradicting evidence snippets'}</p>
+                        <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{suspiciousSources.length} contradicting snippets</p>
                       </div>
                       <ShieldAlert className="w-5 h-5 text-[#EF4444]" />
                     </div>
                     <div className="space-y-4">
                       {suspiciousSources.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-10 text-center">
-                          <p className={`text-sm ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyNoSuspiciousSources')}</p>
+                          <p className={`text-sm ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{'No contradicting snippets retrieved. This is not proof of truth.'}</p>
                         </div>
                       ) : visibleSuspiciousSources.map((article, index) => (
                         <motion.div
@@ -1759,7 +1419,7 @@ export function VerifyClaim() {
                           </div>
                           <div className="flex flex-wrap gap-2">
                             <span className={`rounded-full border px-3 py-1 text-xs ${article.similarity >= 0.5 ? 'border-[#FBBF24]/20 bg-[#FBBF24]/10 text-[#FCD34D]' : 'border-[#EF4444]/20 bg-[#EF4444]/10 text-[#FCA5A5]'}`}>
-                              {t('verifyCredibilityLabel')} {getSourceRating(article.similarity)}
+                              Lexical overlap {Math.round(article.similarity * 100)}%
                             </span>
                             <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-[#94A3B8]">{t('verifyPublishedLabel', { date: article.date })}</span>
                           </div>
@@ -1984,113 +1644,28 @@ export function VerifyClaim() {
                       <div>
                         <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyPlatformReddit')}</p>
                         <p className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>
-                          {isLoadingReddit ? t('verifyLoading') : t('verifyNodesCount', { count: redditSpreadNodes })}
+                          {isLoadingReddit ? t('verifyLoading') : (redditData ? t('verifyNodesCount', { count: redditSpreadNodes }) : 'Not analyzed')}
                         </p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <div className={`w-2 h-2 rounded-full ${redditError ? 'bg-[#EF4444]' : isLoadingReddit ? 'bg-[#FBBF24]' : 'bg-[#22C55E]'}`}></div>
                       <p className={`text-sm ${redditError ? 'text-[#EF4444]' : isLoadingReddit ? 'text-[#FBBF24]' : 'text-[#22C55E]'}`}>
-                        {redditError ? t('verifyLoadFailed') : isLoadingReddit ? t('verifyScanningReddit') : t('verifyPropagationReady')}
+                        {redditError ? t('verifyLoadFailed') : isLoadingReddit ? t('verifyScanningReddit') : (redditData ? 'Sample loaded' : 'Ready to request')}
                       </p>
                     </div>
                   </motion.button>
 
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
-                    onClick={() => setActivePlatform('x')}
-                    className={`bg-gradient-to-br from-[#1DA1F2]/10 to-[#1DA1F2]/5 border rounded-xl p-6 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#1DA1F2]/10 ${
-                      activePlatform === 'x' ? 'border-[#1DA1F2]/50 shadow-[0_0_0_1px_rgba(29,161,242,0.2)]' : 'border-[#1DA1F2]/20'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-black rounded-xl flex items-center justify-center">
-                        <span className="text-white text-lg font-semibold leading-none">X</span>
-                      </div>
-                      <div>
-                        <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyPlatformX')}</p>
-                        <p className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyMentionsCount', { count: 47 })}</p>
-                      </div>
+                  {(["X", "Facebook", "Instagram"] as const).map((platform) => (
+                    <div key={platform} className={`rounded-xl border p-6 ${isDarkMode ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-slate-50'}`}>
+                      <p className={isDarkMode ? 'text-white' : 'text-slate-900'}>{platform}</p>
+                      <p className="mt-2 text-sm text-[#94A3B8]">Not connected</p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 bg-[#22C55E] rounded-full"></div>
-                      <p className="text-sm text-[#22C55E]">{t('verifyVerified')}</p>
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.2 }}
-                    onClick={() => setActivePlatform('facebook')}
-                    className={`bg-gradient-to-br from-[#1877F2]/10 to-[#1877F2]/5 border rounded-xl p-6 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#1877F2]/10 ${
-                      activePlatform === 'facebook' ? 'border-[#1877F2]/50 shadow-[0_0_0_1px_rgba(24,119,242,0.2)]' : 'border-[#1877F2]/20'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-[#1877F2] rounded-xl flex items-center justify-center">
-                        <Facebook className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyPlatformFacebook')}</p>
-                        <p className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifySharesCount', { count: 89 })}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 bg-[#EF4444] rounded-full"></div>
-                      <p className="text-sm text-[#EF4444]">{t('verifyMixedSources')}</p>
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.3 }}
-                    onClick={() => setActivePlatform('instagram')}
-                    className={`bg-gradient-to-br from-[#E1306C]/10 to-[#F77737]/5 border rounded-xl p-6 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#E1306C]/10 ${
-                      activePlatform === 'instagram' ? 'border-[#E1306C]/50 shadow-[0_0_0_1px_rgba(225,48,108,0.2)]' : 'border-[#E1306C]/20'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-[#E1306C] rounded-xl flex items-center justify-center">
-                        <Instagram className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyPlatformInstagram')}</p>
-                        <p className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyPostsCount', { count: 63 })}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 bg-[#FBBF24] rounded-full"></div>
-                      <p className="text-sm text-[#FBBF24]">{t('verifyMonitoring')}</p>
-                    </div>
-                  </motion.div>
-
-                  <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.4 }}
-                    onClick={() => setActivePlatform('news')}
-                    className={`bg-gradient-to-br from-[#FF6B00]/10 to-[#FF6B00]/5 border rounded-xl p-6 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#FF6B00]/10 ${
-                      activePlatform === 'news' ? 'border-[#FF6B00]/50 shadow-[0_0_0_1px_rgba(255,107,0,0.2)]' : 'border-[#FF6B00]/20'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-[#FF6B00] rounded-xl flex items-center justify-center">
-                        <Newspaper className="w-5 h-5 text-white" />
-                      </div>
-                      <div>
-                        <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyPlatformNewsSources')}</p>
-                        <p className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyArticlesCount', { count: 124 })}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 bg-[#22C55E] rounded-full"></div>
-                      <p className="text-sm text-[#22C55E]">{t('verifyVerified')}</p>
-                    </div>
-                  </motion.div>
+                  ))}
+                  <button type="button" onClick={() => void handleOpenPlatform('news')} className={`rounded-xl border p-6 text-left ${isDarkMode ? 'border-white/10 bg-white/5 text-white' : 'border-slate-200 bg-slate-50 text-slate-900'}`}>
+                    <Newspaper className="mb-2 w-5 h-5 text-[#F97316]" /> News sources
+                    <p className="mt-2 text-sm text-[#94A3B8]">{articles.length} retrieved snippets</p>
+                  </button>
                 </div>
 
                 {activePlatform === 'reddit' && (
@@ -2226,7 +1801,7 @@ export function VerifyClaim() {
                             ? 'bg-white/5 border-white/8 hover:border-[#FB923C]/45 hover:shadow-[0_12px_26px_rgba(251,146,60,0.2)]'
                             : 'bg-white border-[#E2E8F0] hover:border-[#FDBA74] hover:shadow-md'
                         }`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyPatientZero')}</p>
+                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>Earliest observed account</p>
                           <p className={`text-sm leading-relaxed font-semibold ${isDarkMode ? 'text-[#FB923C]' : 'text-[#C2410C]'}`}>{redditPatientZeroLabel}</p>
                         </div>
                         <div className={`rounded-2xl border p-5 cursor-pointer transition-all duration-300 hover:-translate-y-0.5 ${
@@ -2234,11 +1809,14 @@ export function VerifyClaim() {
                             ? 'bg-white/5 border-white/8 hover:border-[#A78BFA]/40 hover:shadow-[0_12px_26px_rgba(167,139,250,0.2)]'
                             : 'bg-white border-[#E2E8F0] hover:border-[#C4B5FD] hover:shadow-md'
                         }`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyTopAmplifier')}</p>
+                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>Most observed reply links</p>
                           <p className={`text-sm leading-relaxed ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{redditTopAmplifierLabel}</p>
                         </div>
                       </div>
 
+                      <ClaimDnaPanel dna={redditData?.claim_dna ?? redditData?.analysis.claim_dna} isDarkMode={isDarkMode} />
+                      {redditData?.narrative_evolution && <NarrativeEvolutionPanel report={redditData.narrative_evolution} isDarkMode={isDarkMode}/>}
+                      <p className="text-xs text-slate-400">Only recorded replies are linked. Earliest observed is limited to the sample, not the true origin. Reply relationships do not establish endorsement.</p>
                       <SpreadTimelinePanel
                         isDarkMode={isDarkMode}
                         eyebrow={platformSpreadTimelines.reddit.eyebrow}
@@ -2255,7 +1833,7 @@ export function VerifyClaim() {
                             <h4 className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>Anomaly Detection</h4>
                           </div>
                           <div className="inline-flex items-center rounded-full border border-[#F59E0B]/20 bg-[#F59E0B]/10 px-3 py-1 text-xs text-[#FCD34D]">
-                            {isLoadingRedditInsights ? 'Inspecting propagation patterns...' : `${redditAnomalies.length} anomalies detected`}
+                            {isLoadingRedditInsights ? 'Inspecting propagation patterns...' : redditAnomalyData ? `${redditAnomalies.length} anomalies detected` : 'Not assessed'}
                           </div>
                         </div>
 
@@ -2279,7 +1857,7 @@ export function VerifyClaim() {
                           ) : redditAnomalies.length === 0 ? (
                             <div className={`rounded-2xl border p-6 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
                               <p className={isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}>
-                                No anomaly patterns were flagged from the current Reddit propagation sample.
+                                {redditAnomalyData ? 'No anomaly patterns were flagged in this sample.' : 'Anomaly analysis unavailable or insufficient observations.'}
                               </p>
                             </div>
                           ) : (
@@ -2359,7 +1937,7 @@ export function VerifyClaim() {
                             <h4 className={`text-lg ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>Bot Detection</h4>
                           </div>
                           <div className="inline-flex items-center rounded-full border border-[#3B82F6]/20 bg-[#3B82F6]/10 px-3 py-1 text-xs text-[#93C5FD]">
-                            {isLoadingRedditInsights ? 'Scoring accounts...' : `${suspiciousAccounts.length} suspicious accounts`}
+                            {isLoadingRedditInsights ? 'Scoring accounts...' : redditBotData ? `${suspiciousAccounts.length} accounts flagged` : 'Not assessed'}
                           </div>
                         </div>
 
@@ -2368,7 +1946,7 @@ export function VerifyClaim() {
                             <div className="flex items-center justify-between gap-4 mb-4">
                               <div>
                                 <p className={`text-xs uppercase tracking-[0.16em] mb-1 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>Suspicious Accounts</p>
-                                <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>Accounts with elevated automation or coordination signals</p>
+                                <p className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>Heuristic signals for review — not proof of automation</p>
                               </div>
                             </div>
 
@@ -2391,7 +1969,7 @@ export function VerifyClaim() {
                             ) : suspiciousAccounts.length === 0 ? (
                               <div className={`rounded-2xl border p-6 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-[#F8FAFC] border-[#E2E8F0]'}`}>
                                 <p className={isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}>
-                                  No suspicious accounts were identified from the current Reddit sample.
+                                  {redditBotData ? 'No accounts flagged in this sample; this does not establish that accounts are human.' : 'Account analysis unavailable or insufficient observations.'}
                                 </p>
                               </div>
                             ) : (
@@ -2508,201 +2086,20 @@ export function VerifyClaim() {
                   </div>
                 )}
 
-                {activePlatform === 'x' && (
-                  <div className={`mt-6 rounded-[28px] border p-8 relative overflow-hidden ${
-                    isDarkMode
-                      ? 'bg-[linear-gradient(180deg,rgba(8,15,31,0.94),rgba(15,23,42,0.9))] border-white/8 shadow-[0_18px_45px_rgba(2,6,23,0.35)]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                  }`}>
-                    <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#1DA1F2]/10 blur-3xl" />
-                    <div className="relative space-y-5">
-                      <div>
-                        <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyXMonitoring')}</p>
-                        <h3 className={`text-xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyXPlatformMentions')}</h3>
-                      </div>
-                      <div className={`rounded-[28px] border p-8 ${isDarkMode ? 'bg-[#111827] border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <p className={`text-xs uppercase tracking-[0.24em] mb-4 ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyTotalMentions')}</p>
-                            <p className={`text-6xl leading-none mb-8 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>47</p>
-                            <p className={`text-xl ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyLiveEngagementMetrics')}</p>
-                          </div>
-                          <div className="flex h-20 w-20 items-center justify-center rounded-[24px] bg-[#1DA1F2]/10">
-                            <span className="text-5xl">𝕏</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyRetweets')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>142</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyReplies')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>89</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyStatus')}</p>
-                          <p className={`text-2xl text-[#22C55E]`}>{t('verifyVerified')}</p>
-                        </div>
-                      </div>
-                      <SpreadTimelinePanel
-                        isDarkMode={isDarkMode}
-                        eyebrow={platformSpreadTimelines.x.eyebrow}
-                        heading={platformSpreadTimelines.x.heading}
-                        events={platformSpreadTimelines.x.events}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {activePlatform === 'facebook' && (
-                  <div className={`mt-6 rounded-[28px] border p-8 relative overflow-hidden ${
-                    isDarkMode
-                      ? 'bg-[linear-gradient(180deg,rgba(8,15,31,0.94),rgba(15,23,42,0.9))] border-white/8 shadow-[0_18px_45px_rgba(2,6,23,0.35)]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                  }`}>
-                    <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#1877F2]/10 blur-3xl" />
-                    <div className="relative space-y-5">
-                      <div>
-                        <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyFacebookNetwork')}</p>
-                        <h3 className={`text-xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyEngagementAnalysis')}</h3>
-                      </div>
-                      <div className={`rounded-[28px] border p-8 ${isDarkMode ? 'bg-[#111827] border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <p className={`text-xs uppercase tracking-[0.24em] mb-4 ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyTotalShares')}</p>
-                            <p className={`text-6xl leading-none mb-8 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>89</p>
-                            <p className={`text-xl ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyMixedSourceAmplification')}</p>
-                          </div>
-                          <div className="flex h-20 w-20 items-center justify-center rounded-[24px] bg-[#1877F2]/10">
-                            <Facebook className="w-12 h-12 text-[#1877F2]" />
-                          </div>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyComments')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>124</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyReactions')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>356</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyStatus')}</p>
-                          <p className={`text-2xl text-[#EF4444]`}>{t('verifyMixedSources')}</p>
-                        </div>
-                      </div>
-                      <SpreadTimelinePanel
-                        isDarkMode={isDarkMode}
-                        eyebrow={platformSpreadTimelines.facebook.eyebrow}
-                        heading={platformSpreadTimelines.facebook.heading}
-                        events={platformSpreadTimelines.facebook.events}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {activePlatform === 'instagram' && (
-                  <div className={`mt-6 rounded-[28px] border p-8 relative overflow-hidden ${
-                    isDarkMode
-                      ? 'bg-[linear-gradient(180deg,rgba(8,15,31,0.94),rgba(15,23,42,0.9))] border-white/8 shadow-[0_18px_45px_rgba(2,6,23,0.35)]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                  }`}>
-                    <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#E1306C]/10 blur-3xl" />
-                    <div className="relative space-y-5">
-                      <div>
-                        <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyInstagramActivity')}</p>
-                        <h3 className={`text-xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyVisualContentSpread')}</h3>
-                      </div>
-                      <div className={`rounded-[28px] border p-8 ${isDarkMode ? 'bg-[#111827] border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <p className={`text-xs uppercase tracking-[0.24em] mb-4 ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyTotalPosts')}</p>
-                            <p className={`text-6xl leading-none mb-8 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>63</p>
-                            <p className={`text-xl ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyUnderMonitoring')}</p>
-                          </div>
-                          <div className="flex h-20 w-20 items-center justify-center rounded-[24px] bg-[#E1306C]/10">
-                            <Instagram className="w-12 h-12 text-[#E1306C]" />
-                          </div>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyLikes')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>2,847</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyComments')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>421</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyStatus')}</p>
-                          <p className={`text-2xl text-[#FBBF24]`}>{t('verifyMonitoring')}</p>
-                        </div>
-                      </div>
-                      <SpreadTimelinePanel
-                        isDarkMode={isDarkMode}
-                        eyebrow={platformSpreadTimelines.instagram.eyebrow}
-                        heading={platformSpreadTimelines.instagram.heading}
-                        events={platformSpreadTimelines.instagram.events}
-                      />
-                    </div>
-                  </div>
-                )}
-
                 {activePlatform === 'news' && (
-                  <div className={`mt-6 rounded-[28px] border p-8 relative overflow-hidden ${
-                    isDarkMode
-                      ? 'bg-[linear-gradient(180deg,rgba(8,15,31,0.94),rgba(15,23,42,0.9))] border-white/8 shadow-[0_18px_45px_rgba(2,6,23,0.35)]'
-                      : 'bg-[#F8FAFC] border-[#E2E8F0]'
-                  }`}>
-                    <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#FF6B00]/10 blur-3xl" />
-                    <div className="relative space-y-5">
-                      <div>
-                        <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyNewsCoverage')}</p>
-                        <h3 className={`text-xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{t('verifyPublisherDistribution')}</h3>
+                  <div className="mt-6 space-y-3">
+                    <h3>Retrieved news evidence (not propagation data)</h3>
+                    {articles.length ? articles.map(article => (
+                      <div key={article.id} className="rounded-xl border border-slate-500/20 p-4">
+                        <a href={article.url} target="_blank" rel="noreferrer" className="text-blue-400">{article.title}</a>
+                        <p className="text-sm text-slate-400">{article.source} · {article.date} · {article.stance || 'stance unavailable'}</p>
                       </div>
-                      <div className={`rounded-[28px] border p-8 ${isDarkMode ? 'bg-[#111827] border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
-                            <p className={`text-xs uppercase tracking-[0.24em] mb-4 ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyTotalArticles')}</p>
-                            <p className={`text-6xl leading-none mb-8 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>124</p>
-                            <p className={`text-xl ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{t('verifyVerifiedCoverageDetected')}</p>
-                          </div>
-                          <div className="flex h-20 w-20 items-center justify-center rounded-[24px] bg-[#FF6B00]/10">
-                            <Newspaper className="w-12 h-12 text-[#FF6B00]" />
-                          </div>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyTier1Sources')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>47</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyTier2Sources')}</p>
-                          <p className={`text-2xl ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>56</p>
-                        </div>
-                        <div className={`rounded-2xl border p-5 ${isDarkMode ? 'bg-white/5 border-white/8' : 'bg-white border-[#E2E8F0]'}`}>
-                          <p className={`text-xs uppercase tracking-[0.18em] mb-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{t('verifyStatus')}</p>
-                          <p className={`text-2xl text-[#22C55E]`}>{t('verifyVerified')}</p>
-                        </div>
-                      </div>
-                      <SpreadTimelinePanel
-                        isDarkMode={isDarkMode}
-                        eyebrow={platformSpreadTimelines.news.eyebrow}
-                        heading={platformSpreadTimelines.news.heading}
-                        events={platformSpreadTimelines.news.events}
-                      />
-                    </div>
+                    )) : <p>No news evidence retrieved.</p>}
                   </div>
                 )}
-
                 <div className={`mt-6 p-4 rounded-xl ${isDarkMode ? 'bg-[#0F172A]' : 'bg-[#F8FAFC]'}`}>
                   <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
-                    <strong className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{t('verifyCrossPlatformSummaryLabel')}</strong> {t('verifyCrossPlatformSummaryBody')}
+                    <strong className={isDarkMode ? 'text-white' : 'text-[#0F172A]'}>{t('verifyCrossPlatformSummaryLabel')}</strong> Reddit observations and retrieved news snippets are available. Other platforms require authorized integrations.
                   </p>
                 </div>
               </div>

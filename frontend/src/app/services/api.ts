@@ -27,12 +27,40 @@ export interface VerifyClaimResponse {
   claim?: string;
   verification_result: string;
   verdict: string;
-  credibility_score: number;
+  credibility_score: number | null;
   summary: string;
   articles_found: number;
   sources: VerificationSource[];
   score_breakdown?: ScoreBreakdown;
+  evidence_graph?: EvidenceGraph;
   warning?: string;
+}
+
+export type EvidenceSignal = "support_cue" | "challenge_cue" | "mixed_cues" | "related" | "unmatched";
+export interface EvidencePassage {
+  field: "title" | "description"; text: string; lexical_recall: number; shared_terms: string[];
+  support_cues: string[]; challenge_cues: string[]; mutation_signals: string[]; eligible: boolean;
+}
+export interface EvidenceNode {
+  id: string; kind: "claim" | "variant" | "article" | "source" | "group"; label: string;
+  text?: string; title?: string; description?: string; url?: string | null; domain?: string | null;
+  text_truncated?: boolean; publisher?: string; reported_publisher?: string; source_id?: string; duplicate_observations?: number;
+  published_at?: string | null; date_precision?: "date" | "timestamp" | null; date_raw?: string | null;
+  signal?: EvidenceSignal; passages?: EvidencePassage[]; passages_total?: number; relevance?: number; group_id?: string;
+}
+export interface EvidenceEdge {
+  source: string; target: string; kind: EvidenceSignal | "reported_publisher" | "possible_dependence" | "narrative_candidate";
+  semantic_similarity?: number | null; lexical_similarity?: number; mutation_signals?: string[]; candidate_basis?: string;
+}
+export interface EvidenceGraph {
+  version: string; claim_id: string; provenance: "newsapi" | "cached_newsapi" | "synthetic";
+  provider_status: "available" | "unavailable" | "synthetic"; retrieved_at: string | null; generated_at: string;
+  nodes: EvidenceNode[]; edges: EvidenceEdge[];
+  groups: Array<{id: string; article_ids: string[]; status: "possible_shared_provenance" | "independence_not_verified"; links: Array<{a: string; b: string; reasons: string[]}>}>;
+  timeline: string[]; claim_dna: ClaimDna | null;
+  review: {state: "provider_unavailable" | "conflicting_cues" | "one_sided_cues" | "no_directional_cues"; groups_with_support_cues: number; groups_with_challenge_cues: number; groups_with_both: number};
+  coverage: {input_records: number; records_examined: number; unique_articles: number; duplicate_observations: number; reported_publishers: number; possible_dependence_groups: number; dated_articles: number; citable_articles: number; signals: Record<EvidenceSignal, number>};
+  limitations: string[];
 }
 
 export interface DomainSecurityResult {
@@ -74,6 +102,7 @@ export interface RedditNode {
   label?: string;
   event_count?: number;
   is_patient_zero?: boolean;
+  is_earliest_observed?: boolean;
   is_top_amplifier?: boolean;
 }
 
@@ -100,8 +129,102 @@ export interface PropagationEvent {
   subreddit?: string | null;
 }
 
+export type ClaimDnaMode = "auto" | "semantic" | "lexical";
+
+export interface ClaimDna {
+  version: string;
+  method: string;
+  requested_mode: ClaimDnaMode;
+  semantic: {status: "ready" | "not_requested" | "not_configured" | "unavailable" | "partial"; model: string; revision: string | null; threshold: number; truncated_variant_ids: string[]; warning: string | null};
+  variants: Array<{id: string; text: string; occurrences: number; script_profile: string}>;
+  candidate_links: Array<{source: string; target: string; similarity: number; semantic_similarity: number | null; lexical_similarity: number; candidate_basis: "semantic" | "lexical" | "semantic_and_lexical"; cross_script: boolean; semantic_input_truncated: boolean; shared_terms: string[]; added_terms: string[]; removed_terms: string[]; mutation_signals: string[]}>;
+  coverage: {variants_compared: number; total_variants: number; candidate_links_returned: number; candidate_links_total: number; pairs_evaluated: number; semantic_pairs_evaluated: number; cross_script_candidate_links: number};
+  limitation: string;
+}
+
+export interface NarrativeObservation {
+  platform?: string; user_id?: string | null; event_id?: string | null; parent_event_id?: string | null;
+  timestamp?: string | null; permalink?: string | null; claim_text: string;
+}
+export interface NarrativeEvent {
+  id: string; platform: string; external_id: string | null; parent_external_id: string | null; user_id: string;
+  claim_text: string; timestamp: string | null; timestamp_raw: string | null; permalink: string | null;
+  variant_id: string; observations: number; account_id: string | null; parent_status: string; parent_id?: string;
+}
+export interface NarrativeVariant {
+  id: string; text: string; observations: number; dated_observations: number; accounts: number; platforms: string[];
+  first_observed: string | null; last_observed: string | null; first_event_ids: string[]; event_ids: string[];
+}
+export interface NarrativeRelationship {
+  source: string; target: string; kind: "similarity_candidate"; temporal_relation: "ordered" | "tied" | "unknown";
+  earlier_variant: string | null; later_variant: string | null; gap_seconds: number | null;
+  candidate_basis: string; semantic_similarity: number | null; lexical_similarity: number; cross_script: boolean;
+  mutation_signals: string[]; added_terms: string[]; removed_terms: string[];
+}
+export interface NarrativeRecordedLink {
+  source: string; target: string; kind: "recorded_parent_reference"; elapsed_seconds: number;
+  variant_relation: "same_variant" | "related_candidate" | "different_or_unassessed"; mutation_signals: string[]; cross_account: boolean;
+}
+export interface NarrativeBucket {
+  start: string; end_exclusive: string; observations: number; active_accounts: number; new_variants: number;
+  cumulative_observations: number; cumulative_variants: number; cumulative_accounts: number; event_ids: string[];
+}
+export interface NarrativeEvolution {
+  version: string; provenance: "synthetic" | "submitted" | "reddit"; provider_status: "synthetic" | "available" | "partial" | "unavailable";
+  collection: {scope?: string; query?: string; started_at?: string; completed_at?: string; requested_posts?: number; requested_comments_per_post?: number; posts_returned?: number; comments_returned?: number; comment_requests_attempted?: number; comment_requests_failed?: number; comment_requests_skipped?: number} | null;
+  coverage: {
+    input_records: number; records_examined: number; records_excluded_by_limit: number; duplicate_records_collapsed: number;
+    conflicting_records_excluded: number; conflicting_ids: Array<{platform: string; external_id: string; records_excluded: number}>;
+    blank_records_excluded: number; oversized_records_excluded: number; unidentified_records_retained: number; unique_observations: number;
+    dated_observations: number; undated_observations: number; unknown_account_observations: number; distinct_platform_accounts: number;
+    unique_variants: number; variants_compared: number; possible_relationships_returned: number; possible_relationships_total: number;
+    mutation_candidates: number; recorded_parent_links: number; parent_references_unresolved: number; parent_rejection_reasons: Record<string,number>;
+  };
+  events: NarrativeEvent[]; variants: NarrativeVariant[]; claim_dna: ClaimDna;
+  candidate_relationships: NarrativeRelationship[]; recorded_links: NarrativeRecordedLink[];
+  platforms: Array<{platform: string; observations: number; dated_observations: number; unique_accounts: number; variants: number}>;
+  reply_activity: Array<{account_id: string; user_id: string; platform: string; observations: number; recorded_replies: number; distinct_other_replying_accounts: number}>;
+  reply_activity_total_accounts: number;
+  timeline: {bucket_seconds: number | null; buckets: NarrativeBucket[]; scope: string};
+  earliest_observed: {timestamp: string; event_ids: string[]} | null; limitations: string[];
+}
+export interface NarrativeEvolutionRequest {
+  mode: "synthetic" | "submitted" | "reddit"; comparison?: ClaimDnaMode; events?: NarrativeObservation[];
+  query?: string; post_limit?: number; comments_per_post?: number; time_filter?: string;
+}
+
+export type RiskState = "insufficient" | "routine" | "watch" | "review_now";
+export type RiskScenario = "surge" | "steady" | "gap";
+export interface RiskObservation { event_id: string; timestamp: string; claim_text: string; }
+export interface MonitoringWindow { start: string; coverage: "complete" | "partial" | "missing"; events: RiskObservation[]; }
+export interface RiskImport { scope: string; reference_claim: string; window_minutes: 15 | 30 | 60; windows: MonitoringWindow[]; }
+export type RiskRequest = {mode: "synthetic"; scenario: RiskScenario} | ({mode: "submitted"} & RiskImport);
+export interface RiskWindow {
+  start: string; end_exclusive: string; declared_coverage: MonitoringWindow["coverage"]; eligible: boolean;
+  observed_records: number; comparable_count: number | null; input_records: number; duplicates_collapsed: number;
+  invalid_rows: number; conflicting_rows: number; reused_rows: number; event_ids: string[];
+  new_mutation_candidates: Array<{variant_id: string; text: string; similarity: number; signals: string[]; event_ids: string[]}>;
+  baseline: {window_starts: string[]; counts: number[]; median: number; mad: number; total: number; surge_threshold: number} | null;
+  projection: {target_start: string; target_end_exclusive: string; projected_count: number; persistence_count: number;
+    recent_increments: number[]; reference_threshold: number; crosses_threshold: boolean} | null;
+  state: RiskState; reasons: string[];
+}
+export interface RiskReport {
+  version: string; provenance: "synthetic" | "submitted"; scenario?: RiskScenario; scope: string; reference_claim: string;
+  window_minutes: number; coverage_authority: string; rules: Record<string,number>; windows: RiskWindow[]; latest: RiskWindow;
+  backtest: {issued: number; evaluated: number; skipped_incomplete_next_window: number; pending: number;
+    projection_mae: number | null; persistence_mae: number | null; crossing_hits: number; false_crossing_alerts: number;
+    missed_crossings: number; evaluations: Array<{issued_at: string; target_start: string; actual_count: number; projected_count: number;
+      persistence_count: number; reference_threshold: number; projected_crossing: boolean; observed_crossing: boolean}>};
+  limitations: string[];
+}
+
+export interface EarliestObservation { user_id?: string; timestamp?: string; permalink?: string; scope?: string; }
+
 export interface RedditAnalysis {
   patient_zero: string | null;
+  earliest_observed?: EarliestObservation | null;
+  claim_dna?: ClaimDna;
   spread_nodes: number;
   super_spreader: string | null;
   clusters: Array<{ cluster_id: string; event_count: number }>;
@@ -125,9 +248,12 @@ export interface RedditPropagationResponse {
   edges?: RedditEdge[];
   events_captured?: number;
   patient_zero?: string | null;
+  earliest_observed?: EarliestObservation | null;
+  claim_dna?: ClaimDna;
   top_amplifier?: string | null;
   timeline?: RedditTimelineEvent[];
   analysis: RedditAnalysis;
+  narrative_evolution?: NarrativeEvolution;
 }
 
 export interface AnomalyFinding {
@@ -204,7 +330,7 @@ export interface DashboardChanges {
 export interface DashboardRecentVerification {
   id: string;
   claim: string;
-  score: number;
+  score: number | null;
   status: string;
   created_at: string;
   sources: number;
@@ -230,7 +356,7 @@ export interface HistoryVerificationItem {
   claim_text: string;
   verification_result: string;
   verdict: string;
-  credibility_score: number;
+  credibility_score: number | null;
   sources_count: number;
   created_at: string;
 }
@@ -300,7 +426,12 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   if (!response.ok) {
     const detail =
       payload && typeof payload === "object" && "detail" in payload
-        ? String((payload as { detail?: string }).detail || "Unknown backend error")
+        ? (() => {
+            const detail = (payload as {detail?: unknown}).detail;
+            if (Array.isArray(detail)) return detail.slice(0, 4).map(issue =>
+              `${Array.isArray(issue?.loc) ? issue.loc.join(".") : "Input"}: ${typeof issue?.msg === "string" ? issue.msg : "Invalid value"}`).join("; ");
+            return typeof detail === "string" ? detail : "Invalid request";
+          })()
         : `HTTP ${response.status}`;
     throw new Error(detail);
   }
@@ -308,10 +439,23 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   return payload as T;
 }
 
+export function compareClaimDna(claims: string[], mode: ClaimDnaMode = "auto"): Promise<ClaimDna> {
+  return requestJson<ClaimDna>("/analysis/claim-dna", {
+    method: "POST",
+    body: JSON.stringify({ mode, events: claims.map((claim_text, index) => ({ user_id: "submitted", event_id: `input-${index + 1}`, claim_text })) }),
+  });
+}
+
+export function investigateEvidence(input: {mode: "live" | "synthetic"; claim?: string; variants?: string[]}): Promise<EvidenceGraph> {
+  return requestJson<EvidenceGraph>("/analysis/evidence-graph", {
+    method: "POST", body: JSON.stringify(input),
+  });
+}
+
 export function verifyClaim(text: string, language?: string): Promise<VerifyClaimResponse> {
   return requestJson<VerifyClaimResponse>("/verify-claim", {
     method: "POST",
-    body: JSON.stringify({ text, language }),
+    body: JSON.stringify({ text, language, include_evidence_graph: true }),
   });
 }
 
@@ -332,7 +476,16 @@ export function analyzeDomainSecurity(input: { url?: string; claim_text?: string
   });
 }
 
+export function analyzeRiskAlerts(input: RiskRequest): Promise<RiskReport> {
+  return requestJson<RiskReport>("/analysis/risk-alerts", {method: "POST", body: JSON.stringify(input)});
+}
+
+export function analyzeNarrativeEvolution(input: NarrativeEvolutionRequest): Promise<NarrativeEvolution> {
+  return requestJson<NarrativeEvolution>("/analysis/narrative-evolution", { method: "POST", body: JSON.stringify(input) });
+}
+
 export function analyzeRedditPropagation(input: {
+  include_evolution?: boolean;
   query: string;
   limit?: number;
   include_comments?: boolean;

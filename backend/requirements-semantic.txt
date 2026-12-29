@@ -1,0 +1,5 @@
+# Optional local CPU inference. Install PyTorch CPU from its official wheel index first.
+transformers>=4.45,<6
+huggingface-hub>=0.26,<3
+safetensors>=0.4,<1
+sentencepiece>=0.2,<1

@@ -30,4 +30,9 @@ def check_supabase_connection(timeout_seconds: int = 8) -> tuple[bool, str]:
         return False, f"Supabase connection error: {exc}"
 
 
-supabase: Client = get_supabase_client()
+class _LazySupabase:
+    def __getattr__(self, name):
+        return getattr(get_supabase_client(), name)
+
+
+supabase = _LazySupabase()

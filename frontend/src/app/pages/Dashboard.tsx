@@ -105,7 +105,8 @@ export function Dashboard() {
     return () => window.clearInterval(intervalId);
   }, [dashboardData?.refresh_interval_seconds]);
 
-  const getScoreColor = (score: number) => {
+  const getScoreColor = (score: number | null) => {
+    if (score == null) return '#94A3B8';
     if (score >= 70) return '#22C55E';
     if (score >= 40) return '#FBBF24';
     return '#EF4444';
@@ -291,7 +292,7 @@ export function Dashboard() {
                                 boxShadow: isDarkMode ? `0 0 15px ${getScoreColor(verification.score)}30` : 'none',
                               }}
                             >
-                              {verification.score}%
+                              {verification.score == null ? "—" : `${verification.score}%`}
                             </div>
                           </div>
                         </div>

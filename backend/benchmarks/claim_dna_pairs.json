@@ -1,0 +1,43 @@
+{
+  "description": "Fictional human-authored pairs. Related means the same underlying narrative/event, including changed details and denials; not factual equivalence. Calibration and evaluation use distinct fictional events.",
+  "calibration": [
+    ["en-hi", true, "A city library closes on Monday.", "शहर का पुस्तकालय सोमवार को बंद रहेगा।"],
+    ["en-mr", true, "The east railway station will reopen on Friday.", "पूर्व रेल्वे स्थानक शुक्रवारी पुन्हा सुरू होईल."],
+    ["hi-mr", true, "नगर में कल पानी की आपूर्ति बंद रहेगी।", "शहरात उद्या पाणीपुरवठा बंद राहील."],
+    ["en-en", true, "The park closes for 2 days.", "The park closes for 5 days."],
+    ["hi-hi", true, "स्कूल बुधवार को बंद रहेगा।", "स्कूल बुधवार को बंद नहीं रहेगा।"],
+    ["mr-mr", true, "नवीन पूल जूनमध्ये खुला होणार आहे.", "नवीन पूल जुलैमध्ये खुला होणार आहे."],
+    ["en-hi", false, "The north bus terminal will move next week.", "उत्तर बस अड्डे पर आज नया टिकट काउंटर खुला।"],
+    ["en-mr", false, "The museum will reopen after renovation.", "संग्रहालयात नवीन चित्रांचे प्रदर्शन भरले आहे."],
+    ["hi-mr", false, "गांव में बिजली की कटौती होगी।", "गावात उद्या लोकनृत्य स्पर्धा होणार आहे."],
+    ["en-en", false, "The post office closes due to repairs.", "The post office hires three new staff."],
+    ["en-en", false, "The city council approves a new sports ground.", "The city council approves a new waste plant."],
+    ["mr-mr", false, "शहरात मोफत बस सेवा सुरू झाली.", "शहरात नवीन दवाखाना सुरू झाला."]
+  ],
+  "evaluation": [
+    ["en-hi", true, "Metro service stops for 2 hours tomorrow for maintenance.", "रखरखाव के लिए कल मेट्रो सेवा 2 घंटे बंद रहेगी।"],
+    ["en-mr", true, "Metro service stops for 2 hours tomorrow for maintenance.", "देखभालीसाठी उद्या मेट्रो सेवा २ तास बंद राहील."],
+    ["hi-mr", true, "नदी के पास सड़क शुक्रवार को बंद रहेगी।", "नदीजवळील रस्ता शुक्रवारी बंद राहील."],
+    ["en-hi", true, "The student scholarship deadline is extended until May 15.", "छात्रवृत्ति आवेदन की अंतिम तारीख 15 मई तक बढ़ाई गई है।"],
+    ["en-mr", true, "The public swimming pool will be closed on Tuesday.", "सार्वजनिक जलतरण तलाव मंगळवारी बंद राहील."],
+    ["en-hi", true, "A new community clinic opens in the village next week.", "गांव में अगले सप्ताह नया सामुदायिक स्वास्थ्य केंद्र खुलेगा।"],
+    ["en-en", true, "The airport will cancel 6 flights because of fog.", "Fog forces the airport to cancel 12 flights."],
+    ["en-en", true, "The exhibition is cancelled due to heavy rain.", "The exhibition is not cancelled despite heavy rain."],
+    ["hi-hi", true, "आज बस का किराया 20 रुपये है।", "आज बस का किराया 30 रुपये है।"],
+    ["mr-mr", true, "उद्या बाजार बंद राहील.", "उद्या बाजार बंद राहणार नाही."],
+    ["hi-mr", true, "नगर में पुस्तक मेला शनिवार से शुरू होगा।", "शहरात पुस्तक प्रदर्शन शनिवारपासून सुरू होईल."],
+    ["en-en", true, "Power will be restored by noon in the west district.", "Electricity returns to the western district at midday."],
+    ["en-hi", false, "The hospital opens a new dialysis unit.", "अस्पताल में पार्किंग का शुल्क बढ़ाया गया।"],
+    ["en-mr", false, "A bus route will be discontinued tomorrow.", "उद्या बस स्थानकात नवीन तिकीट खिडकी उघडेल."],
+    ["hi-mr", false, "वार्षिक खेल प्रतियोगिता रविवार को होगी।", "वार्षिक विज्ञान प्रदर्शन रविवारी होणार आहे."],
+    ["en-en", false, "The south station closes for repairs on Tuesday.", "A south station food stall closes for repairs on Tuesday."],
+    ["hi-hi", false, "नगर निगम ने नए नाले को मंजूरी दी है।", "नगर निगम ने नई सड़क को मंजूरी दी है।"],
+    ["mr-mr", false, "गावात उद्या पाणीपुरवठा बंद राहील.", "गावात उद्या वीजपुरवठा बंद राहील."],
+    ["en-hi", false, "Library memberships will be free for students.", "छात्रों के लिए बस यात्रा मुफ्त होगी।"],
+    ["en-mr", false, "The city adds a new cycling lane downtown.", "शहरातील रुग्णालयात नवीन अतिदक्षता विभाग सुरू झाला."],
+    ["en-en", false, "A forest trail reopens on Saturday.", "The city zoo extends its opening hours."],
+    ["hi-mr", false, "जिले में नया डाकघर खुला।", "जिल्ह्यात नवीन अग्निशमन केंद्र सुरू झाले."],
+    ["en-en", false, "The water treatment plant gets a new pump.", "The theatre announces a summer play."],
+    ["en-hi", false, "A bridge over the river is closed for inspection.", "नदी के किनारे कल सफाई अभियान चलेगा।"]
+  ]
+}
