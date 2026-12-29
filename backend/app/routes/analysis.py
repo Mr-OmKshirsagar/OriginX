@@ -1,7 +1,7 @@
 from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 from app.services.domain_security import analyze_claim_urls, analyze_domain_risk
 from app.services.image_ocr import extract_text_from_image_bytes
@@ -15,6 +15,8 @@ from app.services.semantic_embeddings import SemanticUnavailable
 from app.services.propagation_analysis import analyze_propagation
 from app.services.reddit_propagation import analyze_reddit_propagation, build_reddit_events
 from app.services.narrative_evolution import build_narrative_evolution, synthetic_narrative_evolution
+
+from app.services.risk_alerts import build_risk_alerts, synthetic_risk_alerts
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -72,6 +74,40 @@ class NarrativeEvolutionRequest(BaseModel):
     post_limit: int = Field(default=8, ge=1, le=10)
     comments_per_post: int = Field(default=5, ge=0, le=10)
     time_filter: Literal["hour", "day", "week", "month", "year", "all"] = "week"
+
+
+class RiskObservation(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    event_id: str = Field(min_length=1, max_length=200)
+    timestamp: str = Field(min_length=1, max_length=100)
+    claim_text: str = Field(min_length=1, max_length=5000)
+
+
+class RiskWindow(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: str = Field(min_length=1, max_length=100)
+    coverage: Literal["complete", "partial", "missing"]
+    events: list[RiskObservation] = Field(max_length=200)
+
+
+class RiskAlertsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: Literal["synthetic", "submitted"] = "submitted"
+    scenario: Literal["surge", "steady", "gap"] | None = None
+    scope: str = Field(default="", max_length=500)
+    reference_claim: str = Field(default="", max_length=5000)
+    window_minutes: Literal[15, 30, 60] = 60
+    windows: list[RiskWindow] = Field(default_factory=list, max_length=48)
+
+    @model_validator(mode="before")
+    @classmethod
+    def limit_total_observations(cls, data: Any) -> Any:
+        if isinstance(data, dict) and isinstance(data.get("windows"), list):
+            total = sum(len(w["events"]) for w in data["windows"]
+                        if isinstance(w, dict) and isinstance(w.get("events"), list))
+            if total > 200:
+                raise ValueError("At most 200 observations across all windows are supported.")
+        return data
 
 
 class DomainSecurityRequest(BaseModel):
@@ -168,6 +204,22 @@ def narrative_evolution(payload: NarrativeEvolutionRequest) -> dict[str, Any]:
                                          provider_status=status, collection=collection)
     except SemanticUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/risk-alerts")
+def risk_alerts(payload: RiskAlertsRequest) -> dict[str, Any]:
+    if payload.mode == "synthetic":
+        if payload.windows or payload.scope.strip() or payload.reference_claim.strip() or payload.window_minutes != 60:
+            raise HTTPException(status_code=422, detail="Fictional mode uses fixed hourly fixtures only.")
+        return synthetic_risk_alerts(payload.scenario or "surge")
+    if payload.scenario is not None:
+        raise HTTPException(status_code=422, detail="Scenario is only available in fictional mode.")
+    try:
+        return build_risk_alerts(scope=payload.scope, anchor=payload.reference_claim,
+                                 window_minutes=payload.window_minutes,
+                                 windows=[w.model_dump() for w in payload.windows])
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/propagation")

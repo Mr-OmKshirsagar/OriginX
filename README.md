@@ -25,6 +25,10 @@ The `/evidence-graph` workspace maps provider-returned article snippets, exact p
 
 The `/narrative-evolution` workspace replays timestamped observations, deduplicates platform-scoped records, compares narrative variants, inspects explicit parent references and measures sample-only reply activity. Use its fictional demo, authorized JSON import or bounded Reddit collection. See [method and demo](docs/NARRATIVE_EVOLUTION.md).
 
+## Risk Alerts (Phase 4)
+
+The `/risk-alerts` workspace detects review-worthy activity changes in declared, comparable historical windows, explains baseline and wording-cue rules, conditionally projects the next window and compares its replay error with a persistence baseline. Fictional scenarios include a surge, steady activity and an explicit coverage gap; no background monitoring or calibrated prediction is claimed. See [method, results and API](docs/RISK_ALERTS.md).
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -124,6 +128,7 @@ Frontend URL (default): `http://localhost:5173`
 - `POST /analysis/claim-dna` (auto, semantic or lexical mode)
 - `POST /analysis/evidence-graph` (live or explicitly synthetic)
 - `POST /analysis/narrative-evolution` (fictional, submitted or Reddit sample)
+- `POST /analysis/risk-alerts` (fictional or authorized submitted monitoring windows)
 - `POST /analysis/domain-security`
 - `POST /analysis/reddit-propagation`
 - `GET /analysis/trending-news`

@@ -26,6 +26,7 @@ export const router = createBrowserRouter([
       { path: "/claim-dna", Component: ClaimDnaLab },
       { path: "/evidence-graph", Component: EvidenceGraphLab },
       { path: "/narrative-evolution", Component: NarrativeEvolutionLab },
+      { path: "/risk-alerts", lazy: async () => ({ Component: (await import("./pages/RiskAlertsLab")).RiskAlertsLab }) },
       {
         path: "/verify",
         Component: VerifyClaim,

@@ -193,6 +193,32 @@ export interface NarrativeEvolutionRequest {
   query?: string; post_limit?: number; comments_per_post?: number; time_filter?: string;
 }
 
+export type RiskState = "insufficient" | "routine" | "watch" | "review_now";
+export type RiskScenario = "surge" | "steady" | "gap";
+export interface RiskObservation { event_id: string; timestamp: string; claim_text: string; }
+export interface MonitoringWindow { start: string; coverage: "complete" | "partial" | "missing"; events: RiskObservation[]; }
+export interface RiskImport { scope: string; reference_claim: string; window_minutes: 15 | 30 | 60; windows: MonitoringWindow[]; }
+export type RiskRequest = {mode: "synthetic"; scenario: RiskScenario} | ({mode: "submitted"} & RiskImport);
+export interface RiskWindow {
+  start: string; end_exclusive: string; declared_coverage: MonitoringWindow["coverage"]; eligible: boolean;
+  observed_records: number; comparable_count: number | null; input_records: number; duplicates_collapsed: number;
+  invalid_rows: number; conflicting_rows: number; reused_rows: number; event_ids: string[];
+  new_mutation_candidates: Array<{variant_id: string; text: string; similarity: number; signals: string[]; event_ids: string[]}>;
+  baseline: {window_starts: string[]; counts: number[]; median: number; mad: number; total: number; surge_threshold: number} | null;
+  projection: {target_start: string; target_end_exclusive: string; projected_count: number; persistence_count: number;
+    recent_increments: number[]; reference_threshold: number; crosses_threshold: boolean} | null;
+  state: RiskState; reasons: string[];
+}
+export interface RiskReport {
+  version: string; provenance: "synthetic" | "submitted"; scenario?: RiskScenario; scope: string; reference_claim: string;
+  window_minutes: number; coverage_authority: string; rules: Record<string,number>; windows: RiskWindow[]; latest: RiskWindow;
+  backtest: {issued: number; evaluated: number; skipped_incomplete_next_window: number; pending: number;
+    projection_mae: number | null; persistence_mae: number | null; crossing_hits: number; false_crossing_alerts: number;
+    missed_crossings: number; evaluations: Array<{issued_at: string; target_start: string; actual_count: number; projected_count: number;
+      persistence_count: number; reference_threshold: number; projected_crossing: boolean; observed_crossing: boolean}>};
+  limitations: string[];
+}
+
 export interface EarliestObservation { user_id?: string; timestamp?: string; permalink?: string; scope?: string; }
 
 export interface RedditAnalysis {
@@ -400,7 +426,12 @@ async function requestJson<T>(path: string, options?: RequestInit): Promise<T> {
   if (!response.ok) {
     const detail =
       payload && typeof payload === "object" && "detail" in payload
-        ? String((payload as { detail?: string }).detail || "Unknown backend error")
+        ? (() => {
+            const detail = (payload as {detail?: unknown}).detail;
+            if (Array.isArray(detail)) return detail.slice(0, 4).map(issue =>
+              `${Array.isArray(issue?.loc) ? issue.loc.join(".") : "Input"}: ${typeof issue?.msg === "string" ? issue.msg : "Invalid value"}`).join("; ");
+            return typeof detail === "string" ? detail : "Invalid request";
+          })()
         : `HTTP ${response.status}`;
     throw new Error(detail);
   }
@@ -443,6 +474,10 @@ export function analyzeDomainSecurity(input: { url?: string; claim_text?: string
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export function analyzeRiskAlerts(input: RiskRequest): Promise<RiskReport> {
+  return requestJson<RiskReport>("/analysis/risk-alerts", {method: "POST", body: JSON.stringify(input)});
 }
 
 export function analyzeNarrativeEvolution(input: NarrativeEvolutionRequest): Promise<NarrativeEvolution> {

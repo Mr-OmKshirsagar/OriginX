@@ -53,6 +53,14 @@ For optional demo persistence in a separate synthetic-data database, apply `back
 - Fictional demonstration, authorized JSON import, and bounded Reddit collection with partial/unavailable state; Verify Claim reuses the collected Reddit sample and Claim DNA.
 - [Method, limitations and demonstration](NARRATIVE_EVOLUTION.md).
 
+### Milestone 5: risk alerts and walk-forward replay (Phase 4 implemented)
+
+- Fixed-window declared-coverage validation; missing, partial and conflicting windows cannot establish a rate baseline.
+- Explainable rolling median/MAD surge thresholds, reference-relative wording-cue bursts and conditional rising-count extrapolation (not a truth risk or calibrated prediction).
+- Three explicitly fictional replays, authorized monitoring-window JSON import, per-window audit and full JSON report export at `/risk-alerts`.
+- Walk-forward comparison on issued forecasts: fictional surge MAE 4.00 vs persistence 3.75. Real-world predictive capability is unvalidated; no monitoring scheduler or notifications.
+- [Reproducible demo, rules, API and limitations](RISK_ALERTS.md).
+
 ### Next milestones (not implemented)
 1. Evidence sentence-level semantic entailment: distinguish topic similarity from contradiction, expand to independently labeled realistic EN/HI/MR cases, measure precision/recall and source independence.
 2. Documented evidence provenance beyond provider snippets and conservative grouping, including authorized full-text retrieval.

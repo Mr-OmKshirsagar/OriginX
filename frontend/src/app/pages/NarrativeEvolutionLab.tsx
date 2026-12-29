@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { Activity, FlaskConical, Search, FileJson } from 'lucide-react';
 import { Sidebar } from '../components/Sidebar';
 import { useDarkMode } from '../components/DarkModeContext';
@@ -69,6 +70,7 @@ export function NarrativeEvolutionLab() {
         {error&&<p role="alert" className="text-sm text-red-500 break-words">{error}</p>}
         {busy&&<p role="status" className="text-xs text-cyan-500">Building a timestamped report. A live sample or the first local AI request may take longer.</p>}
       </section>
+      {report&&<div className="rounded-xl border border-cyan-500/25 p-4 text-sm flex flex-wrap justify-between items-center gap-2"><span>Sample replay cannot establish complete monitoring windows. Use Risk Alerts with separately collected, comparable data.</span><Link to="/risk-alerts" className="text-cyan-500 font-medium">Open Risk Alerts</Link></div>}
       {report&&<NarrativeEvolutionPanel report={report} isDarkMode={dark}/>}
     </main>
   </div>;
