@@ -28,6 +28,7 @@ import {
   Globe as GlobeIcon,
 } from 'lucide-react';
 import { lazy, Suspense } from "react";
+import { NarrativeEvolutionPanel } from "../components/NarrativeEvolutionPanel";
 import { ClaimDnaPanel } from "../components/ClaimDnaPanel";
 import { Sidebar } from '../components/Sidebar';
 import { CredibilityGauge } from '../components/CredibilityGauge';
@@ -861,6 +862,7 @@ export function VerifyClaim() {
       setRedditBotData(null);
       try {
         const response = await analyzeRedditPropagation({
+          include_evolution: true,
           query: lastAnalyzedClaim.trim(),
           limit: 10,
           include_comments: true,
@@ -1813,6 +1815,7 @@ export function VerifyClaim() {
                       </div>
 
                       <ClaimDnaPanel dna={redditData?.claim_dna ?? redditData?.analysis.claim_dna} isDarkMode={isDarkMode} />
+                      {redditData?.narrative_evolution && <NarrativeEvolutionPanel report={redditData.narrative_evolution} isDarkMode={isDarkMode}/>}
                       <p className="text-xs text-slate-400">Only recorded replies are linked. Earliest observed is limited to the sample, not the true origin. Reply relationships do not establish endorsement.</p>
                       <SpreadTimelinePanel
                         isDarkMode={isDarkMode}

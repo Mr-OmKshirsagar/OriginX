@@ -10,6 +10,7 @@ import requests
 
 from app.config import settings
 from app.services.propagation_analysis import analyze_propagation
+from app.services.narrative_evolution import build_narrative_evolution
 
 _REDDIT_BASE_URL = "https://www.reddit.com"
 
@@ -62,7 +63,9 @@ def search_reddit_posts(query: str, limit: int = 20, sort: str = "new", time_fil
     except requests.RequestException as exc:
         raise RuntimeError(f"Reddit search request failed: {exc}") from exc
 
-    children = (((payload.get("data") or {}).get("children")) or [])
+    if not isinstance(payload, dict) or not isinstance(payload.get("data"), dict) or not isinstance(payload["data"].get("children"), list):
+        raise RuntimeError("Reddit returned an unexpected search response.")
+    children = payload["data"]["children"]
     posts: list[dict[str, Any]] = []
     for child in children:
         data = child.get("data") or {}
@@ -83,27 +86,38 @@ def search_reddit_posts(query: str, limit: int = 20, sort: str = "new", time_fil
             }
         )
 
-    return posts
+    return posts[:limit]
 
 
-def fetch_reddit_comments(post_id: str, claim_key: str, limit: int = 20) -> list[dict[str, Any]]:
+def fetch_reddit_comments(post_id: str, claim_key: str, limit: int = 20, collection_report: dict | None = None) -> list[dict[str, Any]]:
     clean_post_id = post_id.strip()
-    if not clean_post_id:
+    if not re.fullmatch(r"[A-Za-z0-9]+", clean_post_id) or limit <= 0:
+        if collection_report is not None:
+            collection_report["comment_requests_skipped"] += 1
         return []
 
+    if collection_report is not None:
+        collection_report["comment_requests_attempted"] += 1
     url = f"{_REDDIT_BASE_URL}/comments/{clean_post_id}.json?limit={max(1, min(limit, 100))}"
 
     try:
         response = requests.get(url, headers=_headers(), timeout=20)
         response.raise_for_status()
         payload = response.json()
-    except requests.RequestException:
+    except (requests.RequestException, ValueError):
+        if collection_report is not None:
+            collection_report["comment_requests_failed"] += 1
         return []
 
-    if not isinstance(payload, list) or len(payload) < 2:
+    if (not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[1], dict)
+            or not isinstance(payload[1].get("data"), dict) or not isinstance(payload[1]["data"].get("children"), list)):
+        if collection_report is not None:
+            collection_report["comment_requests_failed"] += 1
         return []
+    if collection_report is not None:
+        collection_report["comment_requests_completed"] += 1
 
-    comments_listing = ((payload[1] or {}).get("data") or {}).get("children") or []
+    comments_listing = payload[1]["data"]["children"]
     events: list[dict[str, Any]] = []
     for item in comments_listing:
         data = item.get("data") or {}
@@ -126,7 +140,7 @@ def fetch_reddit_comments(post_id: str, claim_key: str, limit: int = 20) -> list
             }
         )
 
-    return events
+    return events[:limit]
 
 
 def build_reddit_events(
@@ -136,20 +150,28 @@ def build_reddit_events(
     comments_per_post: int = 20,
     sort: str = "new",
     time_filter: str = "week",
+    collection_report: dict | None = None,
 ) -> list[dict[str, Any]]:
     post_events = search_reddit_posts(query, limit=limit, sort=sort, time_filter=time_filter)
     events: list[dict[str, Any]] = list(post_events)
 
-    if include_comments:
+    if collection_report is not None:
+        collection_report.update({"posts_returned": len(post_events), "comment_requests_attempted": 0,
+                                  "comment_requests_completed": 0, "comment_requests_failed": 0,
+                                  "comment_requests_skipped": 0})
+    if include_comments and comments_per_post > 0:
         for post in post_events:
             events.extend(
                 fetch_reddit_comments(
                     post_id=str(post.get("post_id", "")),
                     claim_key=str(post.get("narrative_key", query.lower().strip())),
                     limit=comments_per_post,
+                    **({"collection_report": collection_report} if collection_report is not None else {}),
                 )
             )
 
+    if collection_report is not None:
+        collection_report["comments_returned"] = len(events) - len(post_events)
     return events
 
 
@@ -160,7 +182,11 @@ def analyze_reddit_propagation(
     comments_per_post: int = 20,
     sort: str = "new",
     time_filter: str = "week",
+    include_evolution: bool = False,
 ) -> dict[str, Any]:
+    collection = {"query": query, "requested_posts": limit, "requested_comments_per_post": comments_per_post if include_comments else 0,
+                  "time_filter": time_filter, "scope": "bounded Reddit search results and top-level comments only; not exhaustive",
+                  "started_at": datetime.now(timezone.utc).isoformat()}
     events = build_reddit_events(
         query=query,
         limit=limit,
@@ -168,9 +194,14 @@ def analyze_reddit_propagation(
         comments_per_post=comments_per_post,
         sort=sort,
         time_filter=time_filter,
+        **({"collection_report": collection} if include_evolution else {}),
     )
-
-    analysis = analyze_propagation(events)
+    evolution = None
+    if include_evolution:
+        collection["completed_at"] = datetime.now(timezone.utc).isoformat()
+        status = "partial" if collection.get("comment_requests_failed") or collection.get("comment_requests_skipped") else "available"
+        evolution = build_narrative_evolution(events, provenance="reddit", provider_status=status, collection=collection)
+    analysis = analyze_propagation(events, claim_dna=evolution["claim_dna"] if evolution else None)
     return {
         "source": "reddit",
         "query": query,
@@ -186,4 +217,5 @@ def analyze_reddit_propagation(
         "top_amplifier": analysis.get("top_amplifier"),
         "timeline": analysis.get("timeline", []),
         "analysis": analysis,
+        **({"narrative_evolution": evolution} if evolution is not None else {}),
     }

@@ -13,7 +13,8 @@ from app.services.bot_detection import detect_bots
 from app.services.claim_dna import build_claim_dna
 from app.services.semantic_embeddings import SemanticUnavailable
 from app.services.propagation_analysis import analyze_propagation
-from app.services.reddit_propagation import analyze_reddit_propagation
+from app.services.reddit_propagation import analyze_reddit_propagation, build_reddit_events
+from app.services.narrative_evolution import build_narrative_evolution, synthetic_narrative_evolution
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -53,12 +54,33 @@ class EvidenceGraphRequest(BaseModel):
     variants: list[str] = Field(default_factory=list, max_length=12)
 
 
+class NarrativeObservation(BaseModel):
+    platform: str = Field(default="submitted", min_length=1, max_length=40, pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+    user_id: str | None = Field(default=None, max_length=200)
+    event_id: str | None = Field(default=None, max_length=200)
+    parent_event_id: str | None = Field(default=None, max_length=200)
+    timestamp: str | None = Field(default=None, max_length=100)
+    permalink: str | None = Field(default=None, max_length=2000)
+    claim_text: str = Field(min_length=1, max_length=10000)
+
+
+class NarrativeEvolutionRequest(BaseModel):
+    mode: Literal["synthetic", "submitted", "reddit"] = "submitted"
+    comparison: Literal["auto", "semantic", "lexical"] = "auto"
+    events: list[NarrativeObservation] = Field(default_factory=list, max_length=200)
+    query: str = Field(default="", max_length=500)
+    post_limit: int = Field(default=8, ge=1, le=10)
+    comments_per_post: int = Field(default=5, ge=0, le=10)
+    time_filter: Literal["hour", "day", "week", "month", "year", "all"] = "week"
+
+
 class DomainSecurityRequest(BaseModel):
     claim_text: str | None = None
     url: str | None = None
 
 
 class RedditPropagationRequest(BaseModel):
+    include_evolution: bool = False
     query: str = Field(min_length=1, max_length=500)
     limit: int = Field(default=20, ge=1, le=30)
     include_comments: bool = True
@@ -112,6 +134,42 @@ def evidence_graph(payload: EvidenceGraphRequest) -> dict[str, Any]:
                                 provider_status="available")
 
 
+@router.post("/narrative-evolution")
+def narrative_evolution(payload: NarrativeEvolutionRequest) -> dict[str, Any]:
+    try:
+        if payload.mode == "synthetic":
+            if payload.events or payload.query.strip():
+                raise HTTPException(status_code=422, detail="Fictional mode uses the fixed sample only.")
+            return synthetic_narrative_evolution(payload.comparison)
+        if payload.mode == "submitted":
+            if not payload.events or payload.query.strip():
+                raise HTTPException(status_code=422, detail="Supply observations only for submitted mode.")
+            return build_narrative_evolution([e.model_dump() for e in payload.events], provenance="submitted",
+                                             comparison=payload.comparison,
+                                             collection={"scope": "user-submitted records; metadata not independently verified"})
+        if payload.events or not payload.query.strip():
+            raise HTTPException(status_code=422, detail="Supply a query only for Reddit mode.")
+        collection = {"query": payload.query.strip(), "requested_posts": payload.post_limit,
+                      "requested_comments_per_post": payload.comments_per_post, "time_filter": payload.time_filter,
+                      "scope": "bounded Reddit search results and top-level comments only; not exhaustive",
+                      "started_at": datetime.now(timezone.utc).isoformat()}
+        try:
+            events = build_reddit_events(query=payload.query.strip(), limit=payload.post_limit,
+                                         include_comments=payload.comments_per_post > 0,
+                                         comments_per_post=payload.comments_per_post, sort="new",
+                                         time_filter=payload.time_filter, collection_report=collection)
+        except (ValueError, RuntimeError, TimeoutError):
+            collection["completed_at"] = datetime.now(timezone.utc).isoformat()
+            return build_narrative_evolution([], provenance="reddit", comparison=payload.comparison,
+                                             provider_status="unavailable", collection=collection)
+        collection["completed_at"] = datetime.now(timezone.utc).isoformat()
+        status = "partial" if collection.get("comment_requests_failed") or collection.get("comment_requests_skipped") else "available"
+        return build_narrative_evolution(events, provenance="reddit", comparison=payload.comparison,
+                                         provider_status=status, collection=collection)
+    except SemanticUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
 @router.post("/propagation")
 def propagation_analysis(payload: PropagationRequest) -> dict[str, Any]:
     try:
@@ -161,6 +219,7 @@ def reddit_propagation_analysis(payload: RedditPropagationRequest) -> dict[str, 
             comments_per_post=payload.comments_per_post,
             sort=payload.sort,
             time_filter=payload.time_filter,
+            include_evolution=payload.include_evolution,
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

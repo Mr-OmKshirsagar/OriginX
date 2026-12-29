@@ -142,6 +142,57 @@ export interface ClaimDna {
   limitation: string;
 }
 
+export interface NarrativeObservation {
+  platform?: string; user_id?: string | null; event_id?: string | null; parent_event_id?: string | null;
+  timestamp?: string | null; permalink?: string | null; claim_text: string;
+}
+export interface NarrativeEvent {
+  id: string; platform: string; external_id: string | null; parent_external_id: string | null; user_id: string;
+  claim_text: string; timestamp: string | null; timestamp_raw: string | null; permalink: string | null;
+  variant_id: string; observations: number; account_id: string | null; parent_status: string; parent_id?: string;
+}
+export interface NarrativeVariant {
+  id: string; text: string; observations: number; dated_observations: number; accounts: number; platforms: string[];
+  first_observed: string | null; last_observed: string | null; first_event_ids: string[]; event_ids: string[];
+}
+export interface NarrativeRelationship {
+  source: string; target: string; kind: "similarity_candidate"; temporal_relation: "ordered" | "tied" | "unknown";
+  earlier_variant: string | null; later_variant: string | null; gap_seconds: number | null;
+  candidate_basis: string; semantic_similarity: number | null; lexical_similarity: number; cross_script: boolean;
+  mutation_signals: string[]; added_terms: string[]; removed_terms: string[];
+}
+export interface NarrativeRecordedLink {
+  source: string; target: string; kind: "recorded_parent_reference"; elapsed_seconds: number;
+  variant_relation: "same_variant" | "related_candidate" | "different_or_unassessed"; mutation_signals: string[]; cross_account: boolean;
+}
+export interface NarrativeBucket {
+  start: string; end_exclusive: string; observations: number; active_accounts: number; new_variants: number;
+  cumulative_observations: number; cumulative_variants: number; cumulative_accounts: number; event_ids: string[];
+}
+export interface NarrativeEvolution {
+  version: string; provenance: "synthetic" | "submitted" | "reddit"; provider_status: "synthetic" | "available" | "partial" | "unavailable";
+  collection: {scope?: string; query?: string; started_at?: string; completed_at?: string; requested_posts?: number; requested_comments_per_post?: number; posts_returned?: number; comments_returned?: number; comment_requests_attempted?: number; comment_requests_failed?: number; comment_requests_skipped?: number} | null;
+  coverage: {
+    input_records: number; records_examined: number; records_excluded_by_limit: number; duplicate_records_collapsed: number;
+    conflicting_records_excluded: number; conflicting_ids: Array<{platform: string; external_id: string; records_excluded: number}>;
+    blank_records_excluded: number; oversized_records_excluded: number; unidentified_records_retained: number; unique_observations: number;
+    dated_observations: number; undated_observations: number; unknown_account_observations: number; distinct_platform_accounts: number;
+    unique_variants: number; variants_compared: number; possible_relationships_returned: number; possible_relationships_total: number;
+    mutation_candidates: number; recorded_parent_links: number; parent_references_unresolved: number; parent_rejection_reasons: Record<string,number>;
+  };
+  events: NarrativeEvent[]; variants: NarrativeVariant[]; claim_dna: ClaimDna;
+  candidate_relationships: NarrativeRelationship[]; recorded_links: NarrativeRecordedLink[];
+  platforms: Array<{platform: string; observations: number; dated_observations: number; unique_accounts: number; variants: number}>;
+  reply_activity: Array<{account_id: string; user_id: string; platform: string; observations: number; recorded_replies: number; distinct_other_replying_accounts: number}>;
+  reply_activity_total_accounts: number;
+  timeline: {bucket_seconds: number | null; buckets: NarrativeBucket[]; scope: string};
+  earliest_observed: {timestamp: string; event_ids: string[]} | null; limitations: string[];
+}
+export interface NarrativeEvolutionRequest {
+  mode: "synthetic" | "submitted" | "reddit"; comparison?: ClaimDnaMode; events?: NarrativeObservation[];
+  query?: string; post_limit?: number; comments_per_post?: number; time_filter?: string;
+}
+
 export interface EarliestObservation { user_id?: string; timestamp?: string; permalink?: string; scope?: string; }
 
 export interface RedditAnalysis {
@@ -176,6 +227,7 @@ export interface RedditPropagationResponse {
   top_amplifier?: string | null;
   timeline?: RedditTimelineEvent[];
   analysis: RedditAnalysis;
+  narrative_evolution?: NarrativeEvolution;
 }
 
 export interface AnomalyFinding {
@@ -393,7 +445,12 @@ export function analyzeDomainSecurity(input: { url?: string; claim_text?: string
   });
 }
 
+export function analyzeNarrativeEvolution(input: NarrativeEvolutionRequest): Promise<NarrativeEvolution> {
+  return requestJson<NarrativeEvolution>("/analysis/narrative-evolution", { method: "POST", body: JSON.stringify(input) });
+}
+
 export function analyzeRedditPropagation(input: {
+  include_evolution?: boolean;
   query: string;
   limit?: number;
   include_comments?: boolean;

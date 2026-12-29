@@ -46,6 +46,13 @@ For optional demo persistence in a separate synthetic-data database, apply `back
 - Explicit synthetic demo and JSON export. NewsAPI failure returns no invented articles.
 - [Feature scope and reproducible demo](EVIDENCE_INTELLIGENCE_GRAPH.md).
 
+### Milestone 4: narrative evolution and spread intelligence (Phase 3 implemented)
+
+- Timestamped observation replay and distinct variant fingerprints, with duplicate and conflicting ID handling and unknown timestamp disclosure.
+- Similarity / mutation candidates separate from explicit recorded parent references; sample-only platform and reply counts.
+- Fictional demonstration, authorized JSON import, and bounded Reddit collection with partial/unavailable state; Verify Claim reuses the collected Reddit sample and Claim DNA.
+- [Method, limitations and demonstration](NARRATIVE_EVOLUTION.md).
+
 ### Next milestones (not implemented)
 1. Evidence sentence-level semantic entailment: distinguish topic similarity from contradiction, expand to independently labeled realistic EN/HI/MR cases, measure precision/recall and source independence.
 2. Documented evidence provenance beyond provider snippets and conservative grouping, including authorized full-text retrieval.

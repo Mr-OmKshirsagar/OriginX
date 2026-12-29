@@ -21,6 +21,10 @@ The lab can compare related narrative candidates in English, Hindi and Marathi u
 
 The `/evidence-graph` workspace maps provider-returned article snippets, exact passage cues, source attribution, possible shared reporting, publication dates, and local Claim DNA variant links. A fictional demo is explicitly labeled and works without an API key. The graph is also available in Verify Claim. See [workflow, API and limitations](docs/EVIDENCE_INTELLIGENCE_GRAPH.md).
 
+## Narrative Evolution (Phase 3)
+
+The `/narrative-evolution` workspace replays timestamped observations, deduplicates platform-scoped records, compares narrative variants, inspects explicit parent references and measures sample-only reply activity. Use its fictional demo, authorized JSON import or bounded Reddit collection. See [method and demo](docs/NARRATIVE_EVOLUTION.md).
+
 ## Architecture
 
 - `backend/`: FastAPI API server, services, Supabase integration, tests.
@@ -119,6 +123,7 @@ Frontend URL (default): `http://localhost:5173`
 - `GET /history/verifications`
 - `POST /analysis/claim-dna` (auto, semantic or lexical mode)
 - `POST /analysis/evidence-graph` (live or explicitly synthetic)
+- `POST /analysis/narrative-evolution` (fictional, submitted or Reddit sample)
 - `POST /analysis/domain-security`
 - `POST /analysis/reddit-propagation`
 - `GET /analysis/trending-news`

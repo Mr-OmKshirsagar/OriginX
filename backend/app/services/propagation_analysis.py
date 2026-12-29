@@ -143,7 +143,7 @@ def build_timeline(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return timeline
 
 
-def analyze_propagation(events: list[dict[str, Any]]) -> dict[str, Any]:
+def analyze_propagation(events: list[dict[str, Any]], *, claim_dna: dict | None = None) -> dict[str, Any]:
     graph = generate_propagation_graph(events)
     observation = earliest_observation(events)
     patient_zero = None
@@ -174,7 +174,7 @@ def analyze_propagation(events: list[dict[str, Any]]) -> dict[str, Any]:
         "patient_zero": patient_zero,
         "earliest_observed": observation,
         "relationship_note": "Recorded replies are not verified transmission or endorsement. Unlinked nodes are independent observations.",
-        "claim_dna": build_claim_dna(events),
+        "claim_dna": claim_dna if claim_dna is not None else build_claim_dna(events),
         "top_amplifier": top_amplifier,
         "events_captured": len(events),
         "nodes": nodes,
