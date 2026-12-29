@@ -9,6 +9,7 @@ import re
 import requests
 
 from app.config import settings
+from app.utils.caching import timeout_decorator
 from app.services.propagation_analysis import analyze_propagation
 
 _REDDIT_BASE_URL = "https://www.reddit.com"
@@ -148,6 +149,7 @@ def build_reddit_events(
     return events
 
 
+@timeout_decorator(timeout_seconds=10, operation_name="Reddit propagation analysis")
 def analyze_reddit_propagation(
     query: str,
     limit: int = 20,

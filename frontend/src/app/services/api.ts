@@ -17,6 +17,20 @@ export interface ScoreBreakdown {
   contradiction_ratio: number;
 }
 
+export interface ExplainabilitySignals {
+  trusted_sources_percent: number;
+  supporting_evidence_percent: number;
+  contradicting_evidence_percent: number;
+  average_article_quality: number;
+}
+
+export interface ExplainabilityDetails {
+  headline: string;
+  reasons: string[];
+  top_sources: string[];
+  signals: ExplainabilitySignals;
+}
+
 export interface VerifyClaimResponse {
   status: string;
   message?: string;
@@ -28,7 +42,11 @@ export interface VerifyClaimResponse {
   articles_found: number;
   sources: VerificationSource[];
   score_breakdown?: ScoreBreakdown;
+  explainability?: ExplainabilityDetails;
   warning?: string;
+  pipeline_warnings?: string[];
+  language_used?: string;
+  language_fallback_reason?: string | null;
 }
 
 export interface DomainSecurityResult {

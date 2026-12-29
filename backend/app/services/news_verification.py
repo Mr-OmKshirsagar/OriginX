@@ -3,10 +3,15 @@ from datetime import datetime, timezone
 import time
 from typing import Any
 from xml.etree import ElementTree
+import logging
 
 import requests
 
 from app.config import settings
+from app.utils.caching import timeout_decorator, retry_decorator
+from app.services.google_fact_check import search_google_fact_check_sources
+
+logger = logging.getLogger(__name__)
 
 _NEWSAPI_ENDPOINT = "https://newsapi.org/v2/everything"
 
@@ -43,7 +48,9 @@ _STOPWORDS = {
     "with",
 }
 
-_SUPPORT_CUES = {
+# Stance cues now come from config (configurable via environment variables)
+# Fallback to hardcoded values if config is not available yet
+_SUPPORT_CUES = set(settings.NLP_STANCE_SUPPORT_CUES) if hasattr(settings, 'NLP_STANCE_SUPPORT_CUES') else {
     "confirmed",
     "confirms",
     "verified",
@@ -54,7 +61,7 @@ _SUPPORT_CUES = {
     "reports",
 }
 
-_CONTRADICTION_CUES = {
+_CONTRADICTION_CUES = set(settings.NLP_STANCE_CONTRADICTION_CUES) if hasattr(settings, 'NLP_STANCE_CONTRADICTION_CUES') else {
     "false",
     "hoax",
     "debunked",
@@ -69,6 +76,15 @@ _CONTRADICTION_CUES = {
     "refuted",
     "unfounded",
     "rumor",
+}
+
+# Negation patterns that should flip stance
+_NEGATION_PATTERNS = {
+    r"\bnot\s+(?:supporting|supports|confirms|confirmed|verified|verify)",
+    r"\bnot\s+(?:true|factual|accurate|founded)",
+    r"\bdoes\s+not\s+support",
+    r"\bdid\s+not\s+confirm",
+    r"\bfails\s+to\s+confirm",  
 }
 
 _CATEGORY_KEYWORDS: dict[str, list[str]] = {
@@ -149,6 +165,16 @@ _GLOBAL_TRUSTED_SOURCES = {
     "reuters",
     "associated press",
     "ap news",
+    "google fact check",
+    "fact check",
+    "factcheck",
+    "factcheck.org",
+    "politifact",
+    "snopes",
+    "afp fact check",
+    "reuters fact check",
+    "ap fact check",
+    "lead stories",
     "bbc",
     "the guardian",
     "al jazeera",
@@ -514,30 +540,151 @@ def _semantic_relevance_score(claim_text: str, article_text: str) -> int:
     return max(0, min(score, 100))
 
 
+def _detect_negation(text: str, cue: str) -> bool:
+    """Check if a cue is negated (preceded by negation pattern)."""
+    text_lower = text.lower()
+    cue_idx = text_lower.find(cue)
+    if cue_idx == -1:
+        return False
+    
+    # Check for negation in window before cue (up to 10 words back)
+    context_start = max(0, cue_idx - 100)
+    context = text_lower[context_start:cue_idx]
+    
+    for pattern in _NEGATION_PATTERNS:
+        if re.search(pattern, context):
+            return True
+    return False
+
+
 def _detect_stance(claim_text: str, article_text: str) -> tuple[str, float]:
+    """Detect stance with negation awareness and calibrated confidence thresholds.
+    
+    Returns:
+        (stance_label, confidence) where stance_label is one of:
+        - "supports": article supports the claim
+        - "contradicts": article contradicts the claim
+        - "related": article is topically related but stance unclear
+        - "unrelated": article is not relevant to claim
+    """
     article_lower = article_text.lower()
     claim_tokens = _tokenize(claim_text)
     article_tokens = _tokenize(article_text)
     overlap_count = len(claim_tokens.intersection(article_tokens))
 
-    has_support_cue = any(cue in article_lower for cue in _SUPPORT_CUES)
-    has_contradiction_cue = any(cue in article_lower for cue in _CONTRADICTION_CUES)
+    # Check for non-negated support/contradiction cues
+    has_support_cue = False
+    has_contradiction_cue = False
+    
+    for cue in _SUPPORT_CUES:
+        if cue in article_lower and not _detect_negation(article_text, cue):
+            has_support_cue = True
+            break
+    
+    for cue in _CONTRADICTION_CUES:
+        if cue in article_lower and not _detect_negation(article_text, cue):
+            has_contradiction_cue = True
+            break
 
-    if overlap_count >= 2 and has_contradiction_cue:
-        return "contradicts", 0.85
-    if overlap_count >= 2 and has_support_cue:
-        return "supports", 0.75
+    # Apply config-based confidence thresholds
+    support_threshold = settings.NLP_STANCE_SUPPORT_MIN_CONFIDENCE
+    contradiction_threshold = settings.NLP_STANCE_CONTRADICTION_MIN_CONFIDENCE
+    related_high = settings.NLP_STANCE_RELATED_RELEVANCE_HIGH
+    related_med = settings.NLP_STANCE_RELATED_RELEVANCE_MED
+    
+    # Strong signals with high token overlap
+    if overlap_count >= 2:
+        if has_contradiction_cue:
+            return "contradicts", contradiction_threshold
+        if has_support_cue:
+            return "supports", support_threshold
 
-    relevance = _semantic_relevance_score(claim_text, article_text)
-    if relevance >= 60:
+    # Relevance-based fallback (use hybrid scoring if embeddings enabled)
+    if settings.NLP_ENABLE_EMBEDDINGS_RERANK:
+        relevance = _semantic_relevance_score_with_embeddings(claim_text, article_text)
+    else:
+        relevance = _semantic_relevance_score(claim_text, article_text)
+        
+    if relevance >= related_high:
         return "related", 0.6
-    if relevance >= 35:
+    if relevance >= related_med:
         return "related", 0.45
     return "unrelated", 0.3
 
 
+# ============ Embeddings Support (Feature Flag Controlled) ============
+_EMBEDDINGS_MODEL = None
+_EMBEDDINGS_MODEL_ERROR = None
+
+
+def _load_embeddings_model():
+    """Lazily load embeddings model if feature flag enabled and model available."""
+    global _EMBEDDINGS_MODEL, _EMBEDDINGS_MODEL_ERROR
+    
+    if not settings.NLP_ENABLE_EMBEDDINGS_RERANK:
+        return None
+    
+    if _EMBEDDINGS_MODEL is not None:
+        return _EMBEDDINGS_MODEL
+    if _EMBEDDINGS_MODEL_ERROR is not None:
+        return None  # Model failed to load before; don't retry
+    
+    try:
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer(settings.NLP_EMBEDDINGS_MODEL)
+        _EMBEDDINGS_MODEL = model
+        logger.info(f"✓ Loaded embeddings model: {settings.NLP_EMBEDDINGS_MODEL}")
+        return model
+    except Exception as e:
+        _EMBEDDINGS_MODEL_ERROR = str(e)
+        logger.warning(f"Failed to load embeddings model: {e}. Falling back to lexical scoring.")
+        return None
+
+
+def _embedding_similarity_score(claim_text: str, article_text: str) -> float:
+    """Compute embedding-based cosine similarity (0.0-1.0 scale)."""
+    try:
+        model = _load_embeddings_model()
+        if model is None:
+            return 0.0
+        
+        # Encode texts
+        embeddings = model.encode([claim_text, article_text], convert_to_tensor=True)
+        
+        # Compute cosine similarity
+        from sentence_transformers.util import cos_sim
+        similarity = cos_sim(embeddings[0], embeddings[1]).item()
+        return float(similarity)
+    except Exception as e:
+        logger.debug(f"Embedding similarity failed: {e}")
+        return 0.0
+
+
+def _semantic_relevance_score_with_embeddings(claim_text: str, article_text: str) -> int:
+    """Hybrid relevance scoring: lexical + embeddings (if enabled)."""
+    lexical_score = _semantic_relevance_score(claim_text, article_text)
+    
+    if not settings.NLP_ENABLE_EMBEDDINGS_RERANK:
+        return lexical_score
+    
+    embedding_sim = _embedding_similarity_score(claim_text, article_text)
+    if embedding_sim <= 0.0:
+        return lexical_score  # Fallback if embeddings unavailable
+    
+    # Blend lexical (normalized 0-1) with embedding similarity
+    lexical_normalized = lexical_score / 100.0
+    blended = (0.6 * lexical_normalized) + (0.4 * embedding_sim)
+    return int(blended * 100)
+
+
 def _similarity_details(claim_text: str, article_text: str) -> dict[str, Any]:
-    semantic_relevance_score = _semantic_relevance_score(claim_text, article_text)
+    """Calculate similarity details with hybrid scoring and stance detection."""
+    # Use hybrid scoring if embeddings enabled, otherwise lexical
+    if settings.NLP_ENABLE_EMBEDDINGS_RERANK:
+        semantic_relevance_score = _semantic_relevance_score_with_embeddings(claim_text, article_text)
+    else:
+        semantic_relevance_score = _semantic_relevance_score(claim_text, article_text)
+    
     stance_label, stance_confidence = _detect_stance(claim_text, article_text)
 
     if stance_label == "contradicts":
@@ -557,50 +704,152 @@ def _similarity_details(claim_text: str, article_text: str) -> dict[str, Any]:
     }
 
 
+def _fact_check_rating_to_stance(rating: str | None) -> tuple[str, float]:
+    normalized = (rating or "").strip().lower()
+    if not normalized:
+        return "related", 0.55
+
+    contradiction_markers = (
+        "false",
+        "incorrect",
+        "misleading",
+        "pants on fire",
+        "hoax",
+        "fabricated",
+        "fake",
+        "no evidence",
+        "unproven",
+        "debunked",
+    )
+    support_markers = (
+        "true",
+        "accurate",
+        "correct",
+        "supported",
+        "mostly true",
+        "partly true",
+        "partly false",
+        "verifiable",
+        "confirmed",
+    )
+
+    if any(marker in normalized for marker in contradiction_markers):
+        return "contradicts", 0.95
+    if any(marker in normalized for marker in support_markers):
+        return "supports", 0.9
+    return "related", 0.6
+
+
+def _collect_trusted_rss_articles(claim_text: str, limit: int = 12) -> list[dict[str, Any]]:
+    candidates: list[dict[str, Any]] = []
+    for feed in _GLOBAL_RSS_FEEDS:
+        feed_articles = _fetch_feed_articles(feed, region="GLOBAL", category=None)
+        for article in feed_articles:
+            details = _similarity_details(claim_text, f"{article.get('title', '')} {article.get('description', '')}")
+            candidates.append(
+                {
+                    **article,
+                    **details,
+                    "source_priority": 1,
+                    "source_family": "rss",
+                }
+            )
+
+    candidates.sort(
+        key=lambda item: (
+            int(item.get("similarity_score", 0)),
+            int(item.get("semantic_relevance_score", 0)),
+            int(item.get("stance_confidence", 0) * 100),
+        ),
+        reverse=True,
+    )
+    return candidates[:limit]
+
+
+@retry_decorator(max_attempts=2, backoff_seconds=1, operation_name="NewsAPI search")
+@timeout_decorator(timeout_seconds=settings.API_TIMEOUT_NEWS_SEARCH, operation_name="NewsAPI search")
 def search_news_sources(claim_text: str) -> dict[str, Any]:
-    if not settings.NEWSAPI_KEY:
-        raise ValueError("NEWSAPI_KEY is not configured.")
-
-    params = {
-        "q": claim_text,
-        "apiKey": settings.NEWSAPI_KEY,
-        "language": "en",
-        "sortBy": "relevancy",
-        "pageSize": 10,
-    }
-
-    try:
-        response = requests.get(_NEWSAPI_ENDPOINT, params=params, timeout=15)
-        response.raise_for_status()
-        payload = response.json()
-    except requests.RequestException as exc:
-        raise RuntimeError(f"NewsAPI request failed: {exc}") from exc
-
-    raw_articles = payload.get("articles", [])
     articles: list[dict[str, Any]] = []
+    warnings: list[str] = []
 
-    for article in raw_articles:
-        title = article.get("title") or ""
-        description = article.get("description") or ""
-        source_name = (article.get("source") or {}).get("name") or "Unknown"
+    fact_check_lookup = search_google_fact_check_sources(claim_text)
+    warnings.extend([str(fact_check_lookup.get("warning"))] if fact_check_lookup.get("warning") else [])
 
-        similarity_details = _similarity_details(claim_text, f"{title} {description}")
+    for article in fact_check_lookup.get("articles", []):
+        article_text = f"{article.get('title', '')} {article.get('description', '')} {article.get('fact_check_rating', '')}"
+        similarity_details = _similarity_details(claim_text, article_text)
+        fact_stance, fact_confidence = _fact_check_rating_to_stance(article.get("fact_check_rating"))
+        similarity_details["stance_label"] = fact_stance
+        similarity_details["stance_confidence"] = max(similarity_details["stance_confidence"], round(fact_confidence, 2))
         articles.append(
             {
-                "source": source_name,
-                "title": title,
-                "description": description,
-                "url": article.get("url") or "",
+                **article,
                 **similarity_details,
+                "source_priority": 0,
+                "source_family": "fact_check",
             }
         )
 
-    articles.sort(key=lambda item: item["similarity_score"], reverse=True)
+    rss_articles = _collect_trusted_rss_articles(claim_text)
+    articles.extend(rss_articles)
 
-    return {
-        "articles_found": len(articles),
-        "articles": articles,
+    if len(articles) < 10:
+        if not settings.NEWSAPI_KEY:
+            warnings.append("NewsAPI is not configured, so only Google Fact Check and trusted RSS sources were used.")
+        else:
+            params = {
+                "q": claim_text,
+                "apiKey": settings.NEWSAPI_KEY,
+                "language": "en",
+                "sortBy": "relevancy",
+                "pageSize": 10,
+            }
+
+            try:
+                response = requests.get(_NEWSAPI_ENDPOINT, params=params, timeout=15)
+                response.raise_for_status()
+                payload = response.json()
+            except requests.RequestException as exc:
+                warnings.append(f"NewsAPI request failed: {exc}")
+            else:
+                raw_articles = payload.get("articles", [])
+                for article in raw_articles:
+                    title = article.get("title") or ""
+                    description = article.get("description") or ""
+                    source_name = (article.get("source") or {}).get("name") or "Unknown"
+
+                    similarity_details = _similarity_details(claim_text, f"{title} {description}")
+                    articles.append(
+                        {
+                            "source": source_name,
+                            "title": title,
+                            "description": description,
+                            "url": article.get("url") or "",
+                            **similarity_details,
+                            "source_priority": 2,
+                            "source_family": "newsapi",
+                        }
+                    )
+
+    articles.sort(
+        key=lambda item: (
+            int(item.get("source_priority", 9)),
+            int(item.get("similarity_score", 0)),
+            int(item.get("semantic_relevance_score", 0)),
+        )
+    )
+
+    top_articles = articles[:10]
+    response: dict[str, Any] = {
+        "articles_found": len(top_articles),
+        "articles": top_articles,
     }
+
+    if warnings:
+        response["pipeline_warnings"] = warnings
+        response["warning"] = warnings[0]
+
+    return response
 
 
 def fetch_trending_daily_news(

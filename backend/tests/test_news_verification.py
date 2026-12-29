@@ -7,6 +7,7 @@ class _FakeResponse:
     def __init__(self, payload, status_code=200):
         self._payload = payload
         self.status_code = status_code
+        self.content = b"<rss><channel></channel></rss>"
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -44,7 +45,9 @@ def test_search_news_sources_success(monkeypatch) -> None:
     result = search_news_sources("city water supply poisoned")
 
     assert result["articles_found"] == 2
-    assert result["articles"][0]["source"] == "Reuters"
+    sources = [article["source"] for article in result["articles"]]
+    assert "Reuters" in sources
+    assert "Local News" in sources
     assert "similarity_score" in result["articles"][0]
     assert "semantic_relevance_score" in result["articles"][0]
     assert "stance_label" in result["articles"][0]
@@ -52,29 +55,108 @@ def test_search_news_sources_success(monkeypatch) -> None:
 
 def test_search_news_sources_missing_key(monkeypatch) -> None:
     monkeypatch.setattr(settings, "NEWSAPI_KEY", "")
+    monkeypatch.setattr(
+        "app.services.news_verification.search_google_fact_check_sources",
+        lambda _claim_text: {"articles_found": 0, "articles": []},
+    )
+    monkeypatch.setattr("app.services.news_verification._collect_trusted_rss_articles", lambda _claim_text, limit=12: [])
 
-    try:
-        search_news_sources("test claim")
-    except ValueError as exc:
-        assert "NEWSAPI_KEY" in str(exc)
-    else:
-        raise AssertionError("Expected ValueError when NEWSAPI_KEY is missing")
+    result = search_news_sources("test claim")
+
+    assert result["articles_found"] == 0
+    assert result["articles"] == []
+    assert "pipeline_warnings" in result
+    assert any("NewsAPI is not configured" in warning for warning in result["pipeline_warnings"])
 
 
 def test_search_news_sources_request_failure(monkeypatch) -> None:
     monkeypatch.setattr(settings, "NEWSAPI_KEY", "demo-key")
+    monkeypatch.setattr(
+        "app.services.news_verification.search_google_fact_check_sources",
+        lambda _claim_text: {"articles_found": 0, "articles": []},
+    )
+    monkeypatch.setattr("app.services.news_verification._collect_trusted_rss_articles", lambda _claim_text, limit=12: [])
 
     def _fake_get(*args, **kwargs):
         raise RequestException("network down")
 
     monkeypatch.setattr("app.services.news_verification.requests.get", _fake_get)
 
-    try:
-        search_news_sources("test claim")
-    except RuntimeError as exc:
-        assert "NewsAPI request failed" in str(exc)
-    else:
-        raise AssertionError("Expected RuntimeError on request failure")
+    result = search_news_sources("test claim")
+
+    assert result["articles_found"] == 0
+    assert result["articles"] == []
+    assert "pipeline_warnings" in result
+    assert any("NewsAPI request failed" in warning for warning in result["pipeline_warnings"])
+
+
+def test_search_news_sources_prioritizes_factcheck_and_rss_before_newsapi(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "GOOGLE_FACT_CHECK_API_KEY", "fact-key")
+    monkeypatch.setattr(settings, "NEWSAPI_KEY", "news-key")
+
+    def _fake_factcheck_search(claim_text: str):
+        return {
+            "articles_found": 1,
+            "articles": [
+                {
+                    "source": "PolitiFact",
+                    "title": f"Fact check: {claim_text}",
+                    "description": "Claim rated false",
+                    "url": "https://factcheck.example/1",
+                    "fact_check_rating": "False",
+                }
+            ],
+        }
+
+    monkeypatch.setattr("app.services.news_verification.search_google_fact_check_sources", _fake_factcheck_search)
+    monkeypatch.setattr(
+        "app.services.news_verification._collect_trusted_rss_articles",
+        lambda claim_text, limit=12: [
+            {
+                "source": "Reuters",
+                "title": "Trusted RSS update",
+                "description": "Trusted report",
+                "url": "https://rss.example/1",
+                "published_at": "2026-03-17T08:00:00Z",
+                "similarity_score": 82,
+                "semantic_relevance_score": 84,
+                "stance_label": "supports",
+                "stance_confidence": 0.9,
+                "source_priority": 1,
+                "source_family": "rss",
+            }
+        ],
+    )
+
+    def _fake_get(url, params=None, timeout=None, headers=None):
+        if "factchecktools.googleapis.com" in url:
+            return _FakeResponse({"claims": []})
+        if "newsapi.org" in url:
+            return _FakeResponse(
+                {
+                    "articles": [
+                        {
+                            "source": {"name": "Local News"},
+                            "title": "NewsAPI fallback story",
+                            "description": "Fallback article",
+                            "url": "https://newsapi.example/1",
+                        }
+                    ]
+                }
+            )
+        return _FakeResponse({})
+
+    monkeypatch.setattr("app.services.news_verification.requests.get", _fake_get)
+
+    result = search_news_sources("city water supply poisoned")
+
+    assert result["articles_found"] == 3
+    assert result["articles"][0]["source"] == "PolitiFact"
+    assert result["articles"][0]["source_family"] == "fact_check"
+    assert result["articles"][1]["source"] == "Reuters"
+    assert result["articles"][1]["source_family"] == "rss"
+    assert result["articles"][2]["source"] == "Local News"
+    assert result["articles"][2]["source_family"] == "newsapi"
 
 
 def test_fetch_trending_daily_news_filters_strict_category(monkeypatch) -> None:

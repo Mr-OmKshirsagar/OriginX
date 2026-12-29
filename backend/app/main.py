@@ -1,19 +1,23 @@
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import settings, validate_required_settings
+from app.config import settings, validate_required_settings, log_startup_diagnostics
 from app.middleware.rate_limit import rate_limit_middleware
 from app.routes.analysis import router as analysis_router
 from app.routes.claims import router as claims_router
 from app.routes.health import router as health_router
 from app.routes.test_db import router as test_db_router
 
+logger = logging.getLogger(__name__)
+
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
 	validate_required_settings()
+	log_startup_diagnostics()
 	yield
 
 

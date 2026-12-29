@@ -1,8 +1,11 @@
 from tests.conftest import create_test_client
+from app.utils.caching import clear_claim_cache
 
 
 def test_verify_claim_final_history_hit(monkeypatch) -> None:
     from app.routes import claims as route_module
+
+    clear_claim_cache()
 
     monkeypatch.setattr(
         route_module,
@@ -33,18 +36,24 @@ def test_verify_claim_final_history_hit(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert response.json() == {
-        "claim": "city water supply poisoned",
-        "verification_result": "false",
-        "credibility_score": 18,
-        "summary": "Authorities confirmed that the water supply is safe.",
-        "sources": ["Reuters", "BBC"],
-        "history_count": 2,
-    }
+    payload = response.json()
+    assert payload["claim"] == "city water supply poisoned"
+    assert payload["verification_result"] == "false"
+    assert payload["verdict"] == "Likely false or unsupported"
+    assert payload["credibility_score"] == 18
+    assert payload["summary"] == "Authorities confirmed that the water supply is safe."
+    assert payload["sources"] == ["Reuters", "BBC"]
+    assert payload["history_count"] == 2
+    assert payload["language_used"] == "en"
+    assert payload["language_fallback_reason"] is None
+    assert "score_breakdown" in payload
+    assert "explainability" in payload
 
 
 def test_verify_claim_final_generates_and_stores(monkeypatch) -> None:
     from app.routes import claims as route_module
+
+    clear_claim_cache()
 
     calls = {"history": 0}
 
@@ -108,15 +117,20 @@ def test_verify_claim_final_generates_and_stores(monkeypatch) -> None:
     payload = response.json()
     assert payload["claim"] == "city water supply poisoned"
     assert payload["verification_result"] == "false"
+    assert payload["verdict"] == "Likely false or unsupported"
     assert payload["credibility_score"] == 18
     assert payload["summary"] == "Authorities confirmed that the water supply is safe."
     assert payload["sources"] == ["Reuters", "BBC"]
     assert payload["history_count"] == 1
+    assert payload["language_used"] == "en"
+    assert payload["language_fallback_reason"] is None
     assert saved["summary"] == "Authorities confirmed that the water supply is safe."
 
 
 def test_verify_claim_final_with_propagation(monkeypatch) -> None:
     from app.routes import claims as route_module
+
+    clear_claim_cache()
 
     monkeypatch.setattr(
         route_module,
@@ -162,3 +176,5 @@ def test_verify_claim_final_with_propagation(monkeypatch) -> None:
     payload = response.json()
     assert "propagation" in payload
     assert payload["propagation"]["source"] == "reddit"
+    assert payload["language_used"] == "en"
+    assert payload["language_fallback_reason"] is None

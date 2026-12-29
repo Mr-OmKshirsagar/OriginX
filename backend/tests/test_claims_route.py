@@ -72,6 +72,8 @@ def test_verify_claim_no_history(monkeypatch) -> None:
         "credibility_score": 87,
         "summary": "Reuters reports city officials said the water supply remains safe.",
         "articles_found": 1,
+        "language_used": "en",
+        "language_fallback_reason": None,
         "sources": [
             {
                 "source": "Reuters",
@@ -123,6 +125,8 @@ def test_verify_claim_history_found(monkeypatch) -> None:
         "verdict": "Likely false or unsupported",
         "credibility_score": 22,
         "summary": "Authorities confirmed the water supply is safe.",
+        "language_used": "en",
+        "language_fallback_reason": None,
     }
 
 

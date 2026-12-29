@@ -40,6 +40,9 @@ def test_generate_verification_result_true_with_multiple_trusted_sources() -> No
     assert len(result["top_credible_articles"]) >= 3
     assert result["top_credible_articles"][0]["source"] == "Reuters"
     assert "score_breakdown" in result
+    assert "explainability" in result
+    assert isinstance(result["explainability"]["reasons"], list)
+    assert isinstance(result["explainability"]["signals"], dict)
 
 
 def test_generate_verification_result_false_with_no_trusted_sources() -> None:
@@ -70,6 +73,17 @@ def test_generate_verification_result_false_with_no_trusted_sources() -> None:
     assert result["verdict"] == "Likely false or unsupported"
     assert result["credibility_score"] <= 35
     assert result["top_credible_articles"] == []
+
+
+def test_generate_verification_result_no_articles_has_zero_floor_removed() -> None:
+    result = generate_verification_result("sample claim", [])
+
+    assert result["credibility_score"] == 0
+    assert result["verdict"] == "Likely false or unsupported"
+    assert result["score_breakdown"]["trusted_ratio"] == 0.0
+    assert result["explainability"]["signals"]["trusted_sources_percent"] == 0
+    assert "explainability" in result
+    assert result["explainability"]["signals"]["trusted_sources_percent"] <= 50
 
 
 def test_generate_verification_result_penalizes_contradictions() -> None:

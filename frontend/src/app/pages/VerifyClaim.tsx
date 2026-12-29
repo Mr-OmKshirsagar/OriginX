@@ -248,7 +248,7 @@ function SpreadTimelinePanel({ eyebrow, heading, events, isDarkMode }: SpreadTim
               <div className={isLast ? '' : 'pb-6'}>
                 <p className={`font-semibold ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{event.title}</p>
                 <p className={`text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>{event.detail}</p>
-                <p className={`text-xs mt-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{event.time}{event.metric ? ` Х ${event.metric}` : ''}</p>
+                <p className={`text-xs mt-2 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{event.time}{event.metric ? ` я┐╜ ${event.metric}` : ''}</p>
               </div>
             </motion.div>
           );
@@ -664,19 +664,72 @@ export function VerifyClaim() {
 
   const summaryText = localizeBackendSummary(verificationData?.summary) || t('verifySummaryFallback');
   const summaryParts = summaryText.split(/(?<=[.!?ред])\s+/).filter(Boolean);
+  const explainability = verificationData?.explainability;
+  const scoreBreakdown = verificationData?.score_breakdown;
+  const pipelineWarnings = Array.from(new Set([
+    ...(verificationData?.pipeline_warnings || []),
+    ...(verificationData?.warning ? [verificationData.warning] : []),
+  ].filter(Boolean)));
+
+  const explainabilitySignals = [
+    {
+      label: 'Trusted sources',
+      value:
+        typeof explainability?.signals?.trusted_sources_percent === 'number'
+          ? explainability.signals.trusted_sources_percent
+          : typeof scoreBreakdown?.trusted_ratio === 'number'
+            ? Math.round(scoreBreakdown.trusted_ratio * 100)
+            : null,
+      accent: '#22C55E',
+    },
+    {
+      label: 'Supporting evidence',
+      value:
+        typeof explainability?.signals?.supporting_evidence_percent === 'number'
+          ? explainability.signals.supporting_evidence_percent
+          : typeof scoreBreakdown?.support_ratio === 'number'
+            ? Math.round(scoreBreakdown.support_ratio * 100)
+            : null,
+      accent: '#3B82F6',
+    },
+    {
+      label: 'Contradicting evidence',
+      value:
+        typeof explainability?.signals?.contradicting_evidence_percent === 'number'
+          ? explainability.signals.contradicting_evidence_percent
+          : typeof scoreBreakdown?.contradiction_ratio === 'number'
+            ? Math.round(scoreBreakdown.contradiction_ratio * 100)
+            : null,
+      accent: '#EF4444',
+    },
+    {
+      label: 'Article quality',
+      value:
+        typeof explainability?.signals?.average_article_quality === 'number'
+          ? explainability.signals.average_article_quality
+          : typeof scoreBreakdown?.mean_article_quality === 'number'
+            ? Math.round(scoreBreakdown.mean_article_quality)
+            : null,
+      accent: '#F59E0B',
+    },
+  ];
+
+  const backendReasons = Array.isArray(explainability?.reasons)
+    ? explainability.reasons.filter((reason) => typeof reason === 'string' && reason.trim().length > 0)
+    : [];
 
   const explanationPoints = [
     {
       title: t('verifySystemSummaryInsight'),
-      body: summaryParts[0] || summaryText
+      body: backendReasons[0] || summaryParts[0] || summaryText
     },
     {
       title: t('verifyCrossSourceConsistency'),
-      body: summaryParts[1] || t('verifyCrossSourceConsistencyBody')
+      body: backendReasons[1] || summaryParts[1] || t('verifyCrossSourceConsistencyBody')
     },
     {
       title: t('verifyConflictingEvidenceCheck'),
-      body: summaryParts[2] || t('verifyConflictingEvidenceBody')
+      body: backendReasons[2] || summaryParts[2] || t('verifyConflictingEvidenceBody')
     }
   ];
 
@@ -1350,15 +1403,23 @@ export function VerifyClaim() {
                 </label>
               </div>
 
-              {analysisError && (
+              {(analysisError || pipelineWarnings.length > 0) && (
                 <div className="mt-4 rounded-xl border border-[#EF4444]/30 bg-[#EF4444]/10 px-4 py-3 text-sm text-[#FCA5A5]">
-                  {analysisError}
-                </div>
-              )}
-
-              {verificationData?.warning && (
-                <div className="mt-4 rounded-xl border border-[#F59E0B]/30 bg-[#F59E0B]/10 px-4 py-3 text-sm text-[#FCD34D]">
-                  {localizeBackendWarning(verificationData.warning)}
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                    <div className="space-y-2">
+                      <p className="font-semibold">{analysisError ? t('verifyLoadFailed') : 'Verification pipeline warning'}</p>
+                      {analysisError ? (
+                        <p>{analysisError}</p>
+                      ) : (
+                        <ul className="list-disc space-y-1 pl-5 text-xs leading-5">
+                          {pipelineWarnings.map((warning, index) => (
+                            <li key={`${warning}-${index}`}>{localizeBackendWarning(warning)}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -1593,6 +1654,43 @@ export function VerifyClaim() {
                     <p className={`leading-relaxed ${isDarkMode ? 'text-[#CBD5E1]' : 'text-[#475569]'}`}>
                       {summaryText}
                     </p>
+
+                    {(explainability || scoreBreakdown) && (
+                      <div className={`rounded-xl border p-4 ${isDarkMode ? 'bg-white/5 border-white/10' : 'bg-white/80 border-[#E2E8F0]'}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                          <p className={`text-xs uppercase tracking-[0.18em] ${isDarkMode ? 'text-[#93C5FD]' : 'text-[#1D4ED8]'}`}>Why this verdict</p>
+                          {verificationData?.language_used && (
+                            <span className={`rounded-full border px-3 py-1 text-xs ${isDarkMode ? 'border-[#334155] text-[#93C5FD] bg-[#0F172A]' : 'border-[#BFDBFE] text-[#1D4ED8] bg-[#EFF6FF]'}`}>
+                              Language: {verificationData.language_used.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+
+                        {explainability?.headline && (
+                          <p className={`mb-4 ${isDarkMode ? 'text-white' : 'text-[#0F172A]'}`}>{explainability.headline}</p>
+                        )}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+                          {explainabilitySignals.map((signal) => (
+                            <div
+                              key={signal.label}
+                              className={`rounded-lg border p-3 ${isDarkMode ? 'border-white/10 bg-[#0B1224]/70' : 'border-[#E2E8F0] bg-[#F8FAFC]'}`}
+                            >
+                              <p className={`text-xs uppercase tracking-[0.14em] mb-1 ${isDarkMode ? 'text-[#64748B]' : 'text-[#94A3B8]'}`}>{signal.label}</p>
+                              <p style={{ color: signal.accent }} className="text-xl">
+                                {typeof signal.value === 'number' ? `${signal.value}%` : '--'}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {explainability?.top_sources?.length ? (
+                          <p className={`mt-4 text-sm ${isDarkMode ? 'text-[#94A3B8]' : 'text-[#64748B]'}`}>
+                            Top contributing sources: {explainability.top_sources.slice(0, 3).join(', ')}
+                          </p>
+                        ) : null}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {explanationPoints.map((point) => (

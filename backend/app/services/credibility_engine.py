@@ -69,6 +69,69 @@ def _enriched_article(article: dict[str, Any]) -> dict[str, Any]:
     return enriched
 
 
+def _build_explainability(
+    *,
+    credibility_score: int,
+    mean_article_quality: float,
+    trusted_ratio: float,
+    support_ratio: float,
+    contradiction_ratio: float,
+    top_credible_articles: list[dict[str, Any]],
+) -> dict[str, Any]:
+    trusted_pct = int(round(trusted_ratio * 100))
+    support_pct = int(round(support_ratio * 100))
+    contradiction_pct = int(round(contradiction_ratio * 100))
+    quality_pct = int(round(mean_article_quality))
+
+    reasons: list[str] = []
+
+    if trusted_pct >= 70:
+        reasons.append(f"{trusted_pct}% of high-priority evidence came from trusted publishers.")
+    elif trusted_pct >= 40:
+        reasons.append(f"Trusted publisher presence is moderate at {trusted_pct}%, which limits confidence.")
+    else:
+        reasons.append(f"Only {trusted_pct}% of considered evidence is from trusted publishers.")
+
+    if support_pct >= 60:
+        reasons.append(f"Supporting evidence is strong at {support_pct}% of considered articles.")
+    elif support_pct >= 35:
+        reasons.append(f"Evidence support is mixed at {support_pct}%.")
+    else:
+        reasons.append(f"Supportive evidence is weak at {support_pct}%.")
+
+    if contradiction_pct >= 35:
+        reasons.append(f"Contradictory evidence is elevated at {contradiction_pct}%, reducing the final score.")
+    elif contradiction_pct > 0:
+        reasons.append(f"There is some contradictory evidence ({contradiction_pct}%).")
+    else:
+        reasons.append("No meaningful contradictory evidence was detected.")
+
+    if quality_pct >= 75:
+        reasons.append(f"Average article quality is high at {quality_pct}/100.")
+    elif quality_pct >= 50:
+        reasons.append(f"Average article quality is moderate at {quality_pct}/100.")
+    else:
+        reasons.append(f"Average article quality is low at {quality_pct}/100.")
+
+    top_sources = [
+        str(article.get("source", "")).strip()
+        for article in top_credible_articles[:3]
+        if str(article.get("source", "")).strip()
+    ]
+
+    return {
+        "headline": f"Credibility score {credibility_score}/100 is driven by trust, relevance, and stance alignment.",
+        "reasons": reasons,
+        "top_sources": top_sources,
+        "signals": {
+            "trusted_sources_percent": trusted_pct,
+            "supporting_evidence_percent": support_pct,
+            "contradicting_evidence_percent": contradiction_pct,
+            "average_article_quality": quality_pct,
+        },
+    }
+
+
 def select_top_credible_articles(articles: list[dict[str, Any]], limit: int = 3) -> list[dict[str, Any]]:
     enriched_articles = [_enriched_article(article) for article in articles]
     credible_articles = [
@@ -84,11 +147,19 @@ def select_top_credible_articles(articles: list[dict[str, Any]], limit: int = 3)
 
 def generate_verification_result(claim_text: str, articles: list[dict[str, Any]]) -> dict[str, Any]:
     if not articles:
+        explainability = _build_explainability(
+            credibility_score=0,
+            mean_article_quality=0,
+            trusted_ratio=0.0,
+            support_ratio=0.0,
+            contradiction_ratio=0.0,
+            top_credible_articles=[],
+        )
         return {
             "claim": claim_text,
             "verification_result": "false",
             "verdict": "Likely false or unsupported",
-            "credibility_score": 20,
+            "credibility_score": 0,
             "top_credible_articles": [],
             "score_breakdown": {
                 "mean_article_quality": 0,
@@ -96,6 +167,7 @@ def generate_verification_result(claim_text: str, articles: list[dict[str, Any]]
                 "support_ratio": 0.0,
                 "contradiction_ratio": 0.0,
             },
+            "explainability": explainability,
         }
 
     enriched_articles = [_enriched_article(article) for article in articles]
@@ -136,6 +208,15 @@ def generate_verification_result(claim_text: str, articles: list[dict[str, Any]]
         verification_result = "false"
         verdict = "Likely false or unsupported"
 
+    explainability = _build_explainability(
+        credibility_score=credibility_score,
+        mean_article_quality=mean_article_quality,
+        trusted_ratio=trusted_ratio,
+        support_ratio=support_ratio,
+        contradiction_ratio=contradiction_ratio,
+        top_credible_articles=top_credible_articles,
+    )
+
     return {
         "claim": claim_text,
         "verification_result": verification_result,
@@ -148,4 +229,5 @@ def generate_verification_result(claim_text: str, articles: list[dict[str, Any]]
             "support_ratio": round(support_ratio, 2),
             "contradiction_ratio": round(contradiction_ratio, 2),
         },
+        "explainability": explainability,
     }

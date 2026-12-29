@@ -4,6 +4,7 @@ from typing import Any
 import requests
 
 from app.config import settings
+from app.utils.caching import timeout_decorator
 
 _GEMINI_API_ROOT = "https://generativelanguage.googleapis.com/v1beta/models"
 
@@ -216,6 +217,7 @@ def _fallback_summary(top_articles: list[dict[str, Any]], output_language: str =
     return "High-credibility articles were found, but details were limited."
 
 
+@timeout_decorator(timeout_seconds=settings.API_TIMEOUT_GEMINI, operation_name="Gemini summarization")
 def generate_evidence_summary(claim_text: str, top_articles: list[dict[str, Any]], output_language: str = "en") -> str:
     language = _normalize_output_language(output_language)
 
